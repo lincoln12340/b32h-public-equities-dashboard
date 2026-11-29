@@ -51,3 +51,8 @@ The Data quality tab shows reconciliation checks (total market value from the SQ
 ## Known limitations
 
 See `note.md`. In short: unofficial price source, 13F lag and coverage, simplified EV and share-count methods, linear stress test, short history for recently listed names.
+
+## Hosted demo (Azure App Service)
+
+Set `EQDASH_READONLY=1` to hide the refresh controls. The hosted copy ships a pre-built `data/dashboard.db` (no raw files) and starts with
+`python -m streamlit run app.py --server.port 8000 --server.address 0.0.0.0 --server.headless true`.

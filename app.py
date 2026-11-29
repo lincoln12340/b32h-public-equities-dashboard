@@ -1,4 +1,6 @@
 """Streamlit dashboard. Run:  streamlit run app.py   (after:  python pipeline.py)"""
+import os
+
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -11,6 +13,7 @@ import risk
 import store
 
 st.set_page_config(page_title="Public equities dashboard", layout="wide")
+READ_ONLY = os.environ.get("EQDASH_READONLY") == "1"  # hosted demo: data is baked in, no refresh from the UI
 con = store.connect()
 
 # ------------------------------------------------------------------ helpers
@@ -33,7 +36,7 @@ pos = store.query(con, "SELECT * FROM v_positions")
 if pos.empty or pos.price.isna().all():
     st.title("Public equities dashboard")
     st.warning("No data yet. Set SEC_CONTACT, then run `python pipeline.py` (or use the button in the sidebar).")
-    if st.sidebar.button("Run pipeline now"):
+    if not READ_ONLY and st.sidebar.button("Run pipeline now"):
         with st.spinner("Fetching data (first run downloads ~200 MB of SEC 13F files)..."):
             pipeline.run()
         st.rerun()
@@ -51,7 +54,9 @@ sym = dict(zip(pos.ticker, pos.symbol))
 with st.sidebar:
     st.header("Public equities dashboard")
     st.caption("Seven single-stock positions. Every figure is pulled by code at run time; sources and refresh times are shown under each section.")
-    if st.button("Refresh all data"):
+    if READ_ONLY:
+        st.caption("Hosted demo: data was refreshed when this version was deployed (see the refresh times under each section).")
+    elif st.button("Refresh all data"):
         with st.spinner("Running pipeline..."):
             pipeline.run()
         st.rerun()
