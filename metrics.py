@@ -204,12 +204,25 @@ def fundamentals(facts: dict, price: float, cover_shares: float = None) -> dict:
 
 
 FUND_ORDER = ["revenue_ttm", "revenue_growth", "gross_margin", "op_margin", "net_margin", "fcf_ttm", "fcf_margin", "fcf_yield",
-              "eps_ttm", "pe", "pb", "ev_ebitda", "market_cap", "ev", "ebitda_ttm", "net_debt", "implied_shares"]
+              "eps_ttm", "pe", "pb", "ev_ebitda", "market_cap", "ev", "ebitda_ttm", "net_debt", "implied_shares", "ebitda_yahoo"]
+
+
+YAHOO_NOTE = "Yahoo Finance (SEC filings lack the inputs)"
+
+
+def apply_yahoo_ebitda(f: dict, y: dict) -> dict:
+    """Keep Yahoo's EBITDA for cross-checking; use Yahoo's EV/EBITDA only where the SEC-based figure is missing."""
+    f = dict(f)
+    f["ebitda_yahoo"] = y.get("ebitda")
+    f["ev_ebitda_source"] = None
+    if f.get("ev_ebitda") is None and y.get("ev_ebitda"):
+        f["ev_ebitda"], f["ev_ebitda_source"] = y["ev_ebitda"], YAHOO_NOTE
+    return f
 
 
 def fundamentals_rows(ticker: str, f: dict) -> pd.DataFrame:
     rows = [{"ticker": ticker, "metric": m, "value": f.get(m), "period": f.get("period_end"),
-             "detail": f.get("revenue_growth_basis") if m == "revenue_growth" else None} for m in FUND_ORDER]
+             "detail": f.get("revenue_growth_basis") if m == "revenue_growth" else (f.get("ev_ebitda_source") if m == "ev_ebitda" else None)} for m in FUND_ORDER]
     return pd.DataFrame(rows)
 
 
@@ -264,6 +277,13 @@ def reconcile(con) -> pd.DataFrame:
     dates = priced.price_date.nunique()
     add("All positions priced on the same date", dates == 1, f"{dates} distinct price date(s)")
 
+    fund = store.query(con, "SELECT ticker, metric, value FROM fundamentals WHERE metric IN ('ebitda_ttm','ebitda_yahoo')").pivot(index="ticker", columns="metric", values="value")
+    if {"ebitda_ttm", "ebitda_yahoo"} <= set(fund.columns):
+        both = fund.dropna()
+        gap = ((both.ebitda_ttm / both.ebitda_yahoo) - 1).abs()
+        off = gap[gap > 0.10]
+        add("EBITDA from SEC filings agrees with Yahoo (within 10%)", True if off.empty else None,
+            f"{len(both)} compared; " + ("all within 10%" if off.empty else "; ".join(f"{t} differs {g:.0%}" for t, g in off.items())))
     for area in ("prices", "fundamentals", "filings", "form4", "thirteenf"):
         bad = store.query(con, "SELECT item, note FROM refresh_log WHERE area=? AND status!='ok'", (area,))
         add(f"Source gaps: {area}", True if bad.empty else None, "none" if bad.empty else "; ".join(f"{r.item}: {r.note}" for r in bad.itertuples())[:300])

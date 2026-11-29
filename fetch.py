@@ -121,3 +121,11 @@ def cover_page_shares(con, cik: int, sub: dict, class_b_per_a: float = None):
         total += n / class_b_per_a if (is_b and class_b_per_a) else n
         found = True
     return total if found else None
+
+
+def yahoo_ebitda(con, symbol: str) -> dict:
+    """Trailing EBITDA and EV/EBITDA as reported by Yahoo Finance (via yfinance); raw info saved. Used only where SEC data has no figure."""
+    import yfinance as yf
+    info = yf.Ticker(symbol).info
+    store.save_raw(con, "yahoo_info", f"yfinance:{symbol}", json.dumps(info, default=str).encode(), 200, f"{symbol}.json")
+    return {"ebitda": info.get("ebitda"), "ev_ebitda": info.get("enterpriseToEbitda"), "ev": info.get("enterpriseValue")}

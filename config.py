@@ -41,3 +41,7 @@ def load_notes() -> dict:
 # Share-class structure (a legal fact, not a market figure): Class B shares per Class A share, used only to express
 # Berkshire's cover-page share count in Class A equivalents so it matches the BRK.A price.
 CLASS_B_PER_A = {"BRK.A": 1500}
+
+
+def load_ebitda_notes() -> dict:
+    return dict(pd.read_csv(INPUTS / "ebitda_notes.csv").values)

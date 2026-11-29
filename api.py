@@ -99,11 +99,14 @@ def fundamentals():
     f = store.query(con, "SELECT * FROM fundamentals").pivot(index="ticker", columns="metric", values="value")
     per = store.query(con, "SELECT ticker, MAX(period) AS period, MAX(detail) AS detail FROM fundamentals GROUP BY ticker").set_index("ticker")
     notes = config.load_notes()
+    ebitda_notes = config.load_ebitda_notes()
+    src = store.query(con, "SELECT ticker, detail FROM fundamentals WHERE metric='ev_ebitda'").set_index("ticker").detail
     out = []
     for t in pos.ticker:
         row = {m: (num(f.loc[t, m]) if t in f.index and m in f.columns else None) for m in metrics.FUND_ORDER}
-        out.append({"ticker": t, "name": pos.set_index("ticker").name[t], "period": per.period.get(t), "note": notes.get(t), **row})
-    return {"rows": out, "freshness": store.freshness(con, "fundamentals")}
+        out.append({"ticker": t, "name": pos.set_index("ticker").name[t], "period": per.period.get(t), "note": notes.get(t), "ev_ebitda_source": src.get(t),
+                    "ev_ebitda_note": ebitda_notes.get(t) if src.get(t) else None, **row})
+    return {"rows": out, "freshness": store.freshness(con, "fundamentals"), "freshness_yahoo": store.freshness(con, "ebitda_yahoo")}
 
 
 # ------------------------------------------------------------------ ownership

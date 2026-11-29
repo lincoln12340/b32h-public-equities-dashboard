@@ -47,6 +47,11 @@ def run(skip_13f=False, skip_filings=False, log=print):
             if f["implied_shares"] is None:  # no usable share count in XBRL facts: use the filing cover page
                 cover = fetch.cover_page_shares(con, int(r.cik), fetch.sec_submissions(con, int(r.cik)), config.CLASS_B_PER_A.get(r.ticker))
                 f = metrics.fundamentals(facts, px, cover_shares=cover)
+            try:  # Yahoo EBITDA: cross-check for everyone, fallback multiple where SEC data cannot give one
+                f = metrics.apply_yahoo_ebitda(f, fetch.yahoo_ebitda(con, r.symbol))
+                store.log_refresh(con, "ebitda_yahoo", r.ticker, "Yahoo Finance via yfinance (free, unofficial)", "ok" if f["ebitda_yahoo"] else "gap", "")
+            except Exception as exc:
+                store.log_refresh(con, "ebitda_yahoo", r.ticker, "Yahoo Finance via yfinance (free, unofficial)", "gap", str(exc)[:150])
             frames.append(metrics.fundamentals_rows(r.ticker, f))
             have = sum(1 for m in metrics.FUND_ORDER if f.get(m) is not None)
             store.log_refresh(con, "fundamentals", r.ticker, FUND_SOURCE, "ok" if have > 3 else "gap", f"{have}/{len(metrics.FUND_ORDER)} metrics; period to {f.get('period_end')}")

@@ -12,9 +12,9 @@
 **Reconciliation.** Market value ties to the holdings table. The pulled total is about 4.7% below the roughly $100m in the case sheet, within the 10% tolerance and consistent with the sheet's "illustrative" share counts.
 
 **Limitations.**
-- SPCX has under six months of history (no 1Y or 3Y return) and no full fiscal year in XBRL, so its trailing multiples are n/a; growth and margins are year-to-date. Portfolio risk statistics exclude it by default.
+- SPCX has under six months of history (no 1Y or 3Y return) and no full fiscal year in XBRL, so its P/E and FCF yield are n/a and growth and margins are year-to-date. Its EV/EBITDA, and Berkshire's (no operating income in its filings), come from Yahoo and are labelled as such. Portfolio risk statistics exclude it by default.
 - 13F is long-only and lagged up to 45 days. The bulk file for the latest quarter was not yet published, so the holders table is as of 30 June 2026 and the watchlist as of 30 September. One filer reported impossible share counts and is excluded and flagged.
-- EV excludes leases. Alphabet and Amazon earnings include gains on private stakes and Berkshire's swing with investments, so P/E is flagged and Berkshire shows P/B.
+- EV excludes leases. Where both exist, SEC-derived EBITDA is checked against Yahoo's: Meta and Nvidia differ by more than 10% (likely timing and definitions), which the Data quality page flags. Alphabet and Amazon earnings include gains on private stakes and Berkshire's swing with investments, so P/E is flagged and Berkshire shows P/B.
 - Betas use ETF proxies; the stress test is linear (value x beta x shock).
 - Yahoo is not a contractual source.
 
