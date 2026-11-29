@@ -49,6 +49,10 @@ Front-end development (optional): `cd web; npm install; npm run dev` (proxies `/
 * **Fundamentals, filings, Form 4, 13F:** SEC EDGAR (free): submissions API, XBRL company facts, Form 4 XML, 13F bulk data sets and 13F-HR information tables.
 * **Benchmarks:** index data needs licences, so labelled ETF proxies are used: SPY (S&P 500), ACWI (MSCI ACWI), QQQ (Nasdaq 100).
 
+## Live prices and trends
+
+The Entry signals page uses the latest Yahoo quote (delayed up to about 15 minutes, cached for 60 seconds, refreshed every minute while open) so levels trigger on the current price, with P/E, P/B and FCF yield re-based to it. Each stock has a trend chart with 50 and 200-day averages, 52-week range, momentum and RSI, drawn from the stored daily closes. Live quotes are display-only and are not stored; if Yahoo is unreachable the page falls back to the last stored close.
+
 ## What the dashboard checks and what can show "n/a"
 
 The Data quality page shows reconciliation checks (total market value from the SQL view versus an independent recomputation, holdings versus the CSV, weights sum to 100%, price recency, the pulled total versus the roughly $100m in the case sheet, and any source gaps) and a source and last-refreshed line per item. If a source has no data for a stock or metric, the dashboard shows `n/a` and logs a gap; it never fills it in.

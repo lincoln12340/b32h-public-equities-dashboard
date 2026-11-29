@@ -11,6 +11,7 @@ import store
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "t.db")
+    monkeypatch.setattr(api, "live_quotes", lambda symbols: {})  # no network in tests
     return TestClient(api.app), store.connect()
 
 
@@ -70,3 +71,30 @@ def test_yahoo_fills_only_missing_values():
                                    {"ebitda": 1.0, "ev_ebitda": 99.0, "gross_margin": 0.4, "op_margin": None})
     assert f["ev_ebitda"] == 15.0 and f["gross_margin"] == 0.4 and f["op_margin"] is None
     assert list(f["sources"]) == ["gross_margin"]
+
+
+def test_entry_uses_live_price_and_rescales_valuation(client, monkeypatch):
+    c, con = client
+    seed(con)
+    store.replace_table(con, "fundamentals", pd.DataFrame([
+        {"ticker": "AMZN", "metric": "pe", "value": 20.0, "period": "x", "detail": None},
+        {"ticker": "AMZN", "metric": "fcf_yield", "value": 0.02, "period": "x", "detail": None}]))
+    close = float(store.query(con, "SELECT price FROM v_positions WHERE ticker='AMZN'").price[0])
+    sym = "AMZN"
+    monkeypatch.setattr(api, "live_quotes", lambda symbols: {sym: {"price": close * 0.5, "prev_close": close, "asof": "t"}})
+    out = c.put("/api/entry", json=[{"ticker": "AMZN", "metric": "price", "level": close * 0.6},
+                                    {"ticker": "AMZN", "metric": "pe", "level": 11}, {"ticker": "AMZN", "metric": "fcf_yield", "level": 0.03}]).json()
+    got = {f["metric"]: f for f in out["flags"]}
+    assert got["price"]["current"] == pytest.approx(close * 0.5) and got["price"]["status"] == "REACHED"
+    assert got["pe"]["current"] == pytest.approx(10.0)          # P/E halves with the price
+    assert got["fcf_yield"]["current"] == pytest.approx(0.04)   # FCF yield doubles
+    assert out["prices"]["AMZN"]["live"] is True
+
+
+def test_trend_statistics(client):
+    c, con = client
+    seed(con)
+    t = c.get("/api/trend/GOOGL?window=3M").json()
+    assert t["live"] is None and t["stats"]["ma200"] is None   # only 30 days of history seeded
+    assert t["stats"]["pct_from_high"] == pytest.approx(0.0)    # seeded prices rise every day
+    assert c.get("/api/trend/NOPE").status_code == 404

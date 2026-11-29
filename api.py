@@ -3,9 +3,12 @@
 Run:  python -m uvicorn api:app --port 8000      (after:  python pipeline.py  and  npm run build  in web/)
 Set EQDASH_READONLY=1 to disable the pipeline refresh endpoint (hosted demo).
 """
+import datetime as dt
 import json
 import os
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import config
+import fetch
 import metrics
 import pipeline
 import risk
@@ -171,6 +175,78 @@ def risk_view(exclude: str = "auto", index: str = "QQQ", shock: float = -0.2):
             "freshness": store.freshness(con, "prices")}
 
 
+# ------------------------------------------------------------------ live quotes and trends
+_quotes = {"t": 0.0, "data": {}}
+QUOTE_TTL = 60  # seconds: at most one Yahoo call per symbol per minute
+
+
+def _quote(symbol):
+    try:
+        payload = fetch.get(fetch.YAHOO.format(symbol=symbol, rng="1d")).json()
+        meta = payload["chart"]["result"][0]["meta"]
+        return symbol, {"price": float(meta["regularMarketPrice"]), "prev_close": meta.get("chartPreviousClose"),
+                        "asof": dt.datetime.fromtimestamp(meta["regularMarketTime"], dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}
+    except Exception:
+        return symbol, None  # no live quote: callers fall back to the last stored close
+
+
+def live_quotes(symbols):
+    """Latest Yahoo quote per symbol (delayed up to about 15 minutes), cached for a minute. Display only, not stored."""
+    if time.time() - _quotes["t"] > QUOTE_TTL or not set(symbols) <= set(_quotes["data"]):
+        with ThreadPoolExecutor(8) as ex:
+            _quotes["data"] = {s: q for s, q in ex.map(_quote, symbols) if q}
+        _quotes["t"] = time.time()
+    return _quotes["data"]
+
+
+@app.get("/api/quotes")
+def quotes():
+    con, pos = context()
+    q = live_quotes(list(pos.symbol))
+    return {r.ticker: ({**q[r.symbol], "last_close": float(r.price), "close_date": r.price_date, "live": True} if r.symbol in q
+                       else {"price": float(r.price), "last_close": float(r.price), "close_date": r.price_date, "live": False})
+            for r in pos.itertuples()}
+
+
+def rsi(close: pd.Series, n=14):
+    d = close.diff().dropna()
+    if len(d) < n + 1:
+        return None
+    up, down = d.clip(lower=0).rolling(n).mean().iloc[-1], (-d.clip(upper=0)).rolling(n).mean().iloc[-1]
+    return 100.0 if down == 0 else float(100 - 100 / (1 + up / down))
+
+
+@app.get("/api/trend/{ticker}")
+def trend(ticker: str, window: str = "1Y"):
+    con, pos = context()
+    row = pos[pos.ticker == ticker]
+    if row.empty:
+        raise HTTPException(404, "unknown ticker")
+    sym = row.symbol.iloc[0]
+    close = metrics.price_series(con, sym, col="close")
+    live = live_quotes([sym]).get(sym)
+    ma50, ma200 = close.rolling(50).mean(), close.rolling(200).mean()
+    months = {"3M": 3, "6M": 6, "1Y": 12, "3Y": 36}.get(window, 12)
+    start = close.index[-1] - pd.DateOffset(months=months)
+    df = pd.DataFrame({"close": close, "ma50": ma50, "ma200": ma200})[close.index >= start]
+    last = float(live["price"]) if live else float(close.iloc[-1])
+    y = close[close.index > close.index[-1] - pd.DateOffset(years=1)]
+    hi, lo = float(max(y.max(), last)), float(min(y.min(), last))
+    m50, m200 = num(ma50.iloc[-1]), num(ma200.iloc[-1])
+
+    def ret(m):  # return over m months to the latest price; None if history is too short
+        cut = close.index[-1] - pd.DateOffset(months=m)
+        return last / float(close[close.index <= cut].iloc[-1]) - 1 if close.index[0] <= cut else None
+
+    df.index = df.index.strftime("%Y-%m-%d")
+    return {"series": rows(df.round(4).reset_index(names="date")), "last": last, "live": live, "close_date": str(close.index[-1].date()),
+            "stats": {"high_52w": hi, "low_52w": lo, "pct_from_high": last / hi - 1, "range_pos": (last - lo) / (hi - lo) if hi > lo else None,
+                      "ma50": m50, "ma200": m200, "vs_ma50": None if m50 is None else last / m50 - 1,
+                      "vs_ma200": None if m200 is None else last / m200 - 1,
+                      "ma_cross": None if m50 is None or m200 is None else ("50-day above 200-day average (uptrend)" if m50 > m200 else "50-day below 200-day average (downtrend)"),
+                      "rsi14": rsi(close), "ret_1m": ret(1), "ret_3m": ret(3), "days_of_history": int(len(close))}}
+
+
 # ------------------------------------------------------------------ entry signals
 class Level(BaseModel):
     ticker: str
@@ -178,20 +254,26 @@ class Level(BaseModel):
     level: float
 
 
-def current_values(con, pos):
-    cur = {(r.ticker, "price"): float(r.price) for r in pos.itertuples()}
+def current_values(con, pos, q):
+    """Current price (live where available) and valuation metrics rescaled to that price."""
+    live = {r.ticker: q[r.symbol]["price"] if r.symbol in q else float(r.price) for r in pos.itertuples()}
+    scale = {r.ticker: live[r.ticker] / float(r.price) for r in pos.itertuples()}
+    cur = {(t, "price"): p for t, p in live.items()}
     f = store.query(con, "SELECT * FROM fundamentals").pivot(index="ticker", columns="metric", values="value")
-    for m in ("pe", "pb", "fcf_yield"):
+    for m in ("pe", "pb", "fcf_yield"):  # P/E and P/B move with price; FCF yield moves inversely
         if m in f.columns:
-            cur.update({(t, m): f.loc[t, m] for t in f.index})
+            cur.update({(t, m): (f.loc[t, m] / scale[t] if m == "fcf_yield" else f.loc[t, m] * scale[t]) for t in f.index if t in scale})
     return cur
 
 
 def entry_state():
     con, pos = context()
+    q = live_quotes(list(pos.symbol))
     levels = store.query(con, "SELECT ticker, metric, level FROM entry_levels ORDER BY ticker, metric")
-    flags = metrics.entry_flags(levels, current_values(con, pos))
-    return {"flags": rows(flags), "freshness": store.freshness(con, "prices"), "tickers": pos.ticker.tolist()}
+    flags = metrics.entry_flags(levels, current_values(con, pos, q))
+    prices = {r.ticker: {"price": q[r.symbol]["price"] if r.symbol in q else float(r.price), "live": r.symbol in q,
+                         "asof": q[r.symbol]["asof"] if r.symbol in q else str(r.price_date)} for r in pos.itertuples()}
+    return {"flags": rows(flags), "prices": prices, "freshness": store.freshness(con, "prices"), "tickers": pos.ticker.tolist()}
 
 
 @app.get("/api/entry")
