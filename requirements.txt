@@ -1,5 +1,5 @@
 pandas
 requests
-streamlit
-plotly
-pytest
+fastapi
+uvicorn
+

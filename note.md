@@ -1,6 +1,6 @@
 # Public equities dashboard: design note
 
-**Design.** A small pipeline (fetch, store raw, transform, reconcile) feeds SQLite; the Streamlit app reads only from the database. Positions, benchmarks and the 13F watchlist are CSV inputs. Raw responses are kept on disk and indexed, so any figure traces back to its source response. Market value and weight come from a SQL view and are re-computed independently in Python as a tie-out. Every section shows its source and last refresh. Missing data shows as "n/a" and is logged as a gap; nothing is estimated.
+**Design.** A small pipeline (fetch, store raw, transform, reconcile) feeds SQLite; the web app reads only from the database (through a thin API). Positions, benchmarks and the 13F watchlist are CSV inputs. Raw responses are kept on disk and indexed, so any figure traces back to its source response. Market value and weight come from a SQL view and are re-computed independently in Python as a tie-out. Every section shows its source and last refresh. Missing data shows as "n/a" and is logged as a gap; nothing is estimated.
 
 **Data sources (pulled by code at run time).**
 - *Prices:* Yahoo's free chart endpoint (unofficial), including SPCX from its June 2026 listing.

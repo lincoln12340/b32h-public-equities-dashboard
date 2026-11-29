@@ -1,10 +1,10 @@
 # Public equities dashboard (B32H case study, Part 2)
 
-A Python + SQL (SQLite) pipeline and Streamlit dashboard for seven single-stock positions. Every number is fetched by code at run time from a public source, stored raw, transformed with tested code and reconciled. Nothing is hard-coded: positions, benchmarks and the 13F watchlist are CSV inputs.
+A Python + SQL (SQLite) pipeline, a small FastAPI JSON layer and a React dashboard for seven single-stock positions. Every number is fetched by code at run time from a public source, stored raw, transformed with tested code and reconciled. Nothing is hard-coded: positions, benchmarks and the 13F watchlist are CSV inputs.
 
 ## Run it
 
-Needs Python 3.10-3.12 (3.14 currently has pandas build problems on Windows) and an internet connection.
+Needs Python 3.10-3.12 (3.14 currently has pandas build problems on Windows) and an internet connection. Node is only needed to rebuild the front end; the built files are in `web/dist`.
 
 ```powershell
 python -m venv .venv
@@ -13,14 +13,17 @@ python -m venv .venv
 # REQUIRED: SEC fair-access policy needs a contact in the User-Agent. Use your own name and email.
 $env:SEC_CONTACT = "Your Name your.email@example.com"
 
-.venv\Scripts\python pipeline.py          # fetch -> store raw -> transform -> reconcile (first run ~5 minutes)
-.venv\Scripts\streamlit run app.py        # dashboard at http://localhost:8501
-.venv\Scripts\python -m pytest            # tests
+.venv\Scripts\python pipeline.py                          # fetch -> store raw -> transform -> reconcile (first run ~5 minutes)
+.venv\Scripts\python -m uvicorn api:app --port 8000       # dashboard at http://localhost:8000
 ```
 
-`SEC_CONTACT` must be set; the default is a placeholder and SEC may throttle or block it. The first run downloads two SEC 13F bulk files (~100 MB each, cached under `data/raw`; allow ~300 MB of disk). Options: `--skip-13f`, `--skip-filings` for quicker runs. The dashboard sidebar also has a "Refresh all data" button.
+`SEC_CONTACT` must be set; the default is a placeholder and SEC may throttle or block it. The first run downloads two SEC 13F bulk files (~100 MB each, cached under `data/raw`; allow ~300 MB of disk). Options: `--skip-13f`, `--skip-filings` for quicker runs. The sidebar also has a "Refresh data" button that re-runs the pipeline.
 
-**Screen recording:** the dashboard has seven tabs (Positions & returns, Fundamentals, Ownership, Filings & insiders, Risk, Entry signals, Data quality). A walk-through of all seven fits in five minutes; use any screen recorder on `http://localhost:8501`.
+Tests: `pip install -r requirements-dev.txt` then `python -m pytest`.
+
+Front-end development (optional): `cd web; npm install; npm run dev` (proxies `/api` to port 8000), and `npm run build` to refresh `web/dist`.
+
+**Screen recording:** the dashboard has seven pages (Overview, Fundamentals, Ownership, Filings & insiders, Risk, Entry signals, Data quality). A walk-through fits in five minutes; use any screen recorder on `http://localhost:8000`.
 
 ## Layout
 
@@ -35,7 +38,8 @@ $env:SEC_CONTACT = "Your Name your.email@example.com"
 | `filings.py` | 8-K / 10-Q / 10-K list and Form 4 parsing |
 | `risk.py` | Concentration, volatility, beta, drawdown, correlation, stress test |
 | `pipeline.py` | Orchestration |
-| `app.py` | Streamlit dashboard |
+| `api.py` | FastAPI JSON endpoints and static hosting of the React build |
+| `web/` | React (Vite + Recharts) front end |
 | `tests/` | pytest tests on synthetic inputs (no network) |
 
 ## Data sources
@@ -46,7 +50,7 @@ $env:SEC_CONTACT = "Your Name your.email@example.com"
 
 ## What the dashboard checks and what can show "n/a"
 
-The Data quality tab shows reconciliation checks (total market value from the SQL view versus an independent recomputation, holdings versus the CSV, weights sum to 100%, price recency, the pulled total versus the roughly $100m in the case sheet, and any source gaps) and a source and last-refreshed line per item. If a source has no data for a stock or metric, the dashboard shows `n/a` and logs a gap; it never fills it in.
+The Data quality page shows reconciliation checks (total market value from the SQL view versus an independent recomputation, holdings versus the CSV, weights sum to 100%, price recency, the pulled total versus the roughly $100m in the case sheet, and any source gaps) and a source and last-refreshed line per item. If a source has no data for a stock or metric, the dashboard shows `n/a` and logs a gap; it never fills it in.
 
 ## Known limitations
 
@@ -54,5 +58,5 @@ See `note.md`. In short: unofficial price source, 13F lag and coverage, simplifi
 
 ## Hosted demo (Azure App Service)
 
-Set `EQDASH_READONLY=1` to hide the refresh controls. The hosted copy ships a pre-built `data/dashboard.db` (no raw files) and starts with
-`python -m streamlit run app.py --server.port 8000 --server.address 0.0.0.0 --server.headless true`.
+Set `EQDASH_READONLY=1` to disable the refresh endpoint. The hosted copy ships a pre-built `data/dashboard.db` (no raw files) and starts with
+`python -m uvicorn api:app --host 0.0.0.0 --port 8000`.
