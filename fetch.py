@@ -1,0 +1,123 @@
+"""HTTP fetching with retries and raw-response storage.
+
+Sources: Yahoo chart API (free, unofficial) for prices; SEC EDGAR for everything else.
+"""
+import datetime as dt
+import json
+import time
+
+import pandas as pd
+import requests
+
+import config
+import store
+
+YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={rng}&interval=1d&events=div%2Csplit"
+PRICE_SOURCE = "Yahoo Finance chart API (free, unofficial)"
+_last_sec_call = 0.0
+
+
+def sec_headers() -> dict:
+    return {"User-Agent": f"EquitiesDashboardPrototype {config.SEC_CONTACT}"}
+
+
+def get(url: str, retries=3, sec=False, timeout=120) -> requests.Response:
+    """GET with simple retry/backoff. SEC calls are spaced (SEC allows under 10 requests a second)."""
+    global _last_sec_call
+    headers = sec_headers() if sec else {"User-Agent": "Mozilla/5.0"}
+    for attempt in range(retries):
+        if sec:
+            wait = 0.15 - (time.time() - _last_sec_call)
+            if wait > 0:
+                time.sleep(wait)
+            _last_sec_call = time.time()
+        try:
+            r = requests.get(url, headers=headers, timeout=timeout)
+        except requests.RequestException:
+            if attempt == retries - 1:
+                raise
+            time.sleep(1.5 * (attempt + 1))
+            continue
+        if r.status_code == 200:
+            return r
+        if r.status_code in (400, 403, 404):  # not worth retrying
+            break
+        time.sleep(1.5 * (attempt + 1))
+    r.raise_for_status()
+    return r
+
+
+def fetch_raw(con, source, url, name, sec=False) -> bytes:
+    r = get(url, sec=sec)
+    store.save_raw(con, source, url, r.content, r.status_code, name)
+    return r.content
+
+
+def parse_yahoo_chart(payload: dict) -> pd.DataFrame:
+    """Turn a Yahoo chart response into date / close / adj_close rows."""
+    res = payload["chart"]["result"][0]
+    offset = res["meta"].get("gmtoffset", 0)
+    dates = [dt.datetime.fromtimestamp(t + offset, dt.timezone.utc).strftime("%Y-%m-%d") for t in res["timestamp"]]
+    close = res["indicators"]["quote"][0]["close"]
+    adj = res["indicators"].get("adjclose", [{}])[0].get("adjclose", close)
+    df = pd.DataFrame({"date": dates, "close": close, "adj_close": adj}).dropna(subset=["close"])
+    return df.drop_duplicates("date", keep="last")
+
+
+def fetch_prices(con, symbols) -> dict:
+    """Fetch daily prices per symbol. Failures are logged as gaps and nothing is invented."""
+    out = {}
+    for s in symbols:
+        try:
+            raw = fetch_raw(con, "yahoo_chart", YAHOO.format(symbol=s, rng=config.PRICE_RANGE), f"{s}.json")
+            df = parse_yahoo_chart(json.loads(raw))
+            df["symbol"] = s
+            store.replace_table(con, "prices", df, "symbol=?", (s,))
+            store.log_refresh(con, "prices", s, PRICE_SOURCE, "ok", f"{len(df)} daily rows to {df.date.max()}")
+            out[s] = None
+        except Exception as exc:
+            store.log_refresh(con, "prices", s, PRICE_SOURCE, "gap", str(exc)[:200])
+            out[s] = str(exc)
+    return out
+
+
+def sec_ticker_map(con) -> dict:
+    raw = fetch_raw(con, "sec", "https://www.sec.gov/files/company_tickers.json", "company_tickers.json", sec=True)
+    return {v["ticker"]: int(v["cik_str"]) for v in json.loads(raw).values()}
+
+
+def sec_submissions(con, cik: int) -> dict:
+    raw = fetch_raw(con, "sec_submissions", f"https://data.sec.gov/submissions/CIK{cik:010d}.json", f"{cik}.json", sec=True)
+    return json.loads(raw)
+
+
+def sec_companyfacts(con, cik: int) -> dict:
+    raw = fetch_raw(con, "sec_companyfacts", f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json", f"{cik}.json", sec=True)
+    return json.loads(raw)
+
+
+def cover_page_shares(con, cik: int, sub: dict, class_b_per_a: float = None):
+    """Shares outstanding from the cover page (inline XBRL) of the latest 10-Q/10-K.
+
+    Fallback for companies whose XBRL facts give no usable share count (Berkshire). Class B counts are
+    converted to Class A equivalents using `class_b_per_a` when given.
+    """
+    import re
+    rec = pd.DataFrame(sub["filings"]["recent"])
+    rec = rec[rec.form.isin(["10-Q", "10-K"])].sort_values("filingDate", ascending=False)
+    if rec.empty:
+        return None
+    row = rec.iloc[0]
+    url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{row.accessionNumber.replace('-', '')}/{row.primaryDocument}"
+    html = fetch_raw(con, "sec_cover_page", url, f"{cik}_{row.accessionNumber}.htm", sec=True).decode("utf-8", "ignore")
+    ctx = dict(re.findall(r'<xbrli:context id="([^"]+)">(.*?)</xbrli:context>', html, re.S))
+    total = 0.0
+    found = False
+    for attrs, val in re.findall(r'<ix:nonFraction([^>]*name="dei:EntityCommonStockSharesOutstanding"[^>]*)>(.*?)</ix:nonFraction>', html, re.S):
+        ref = re.search(r'contextRef="([^"]+)"', attrs).group(1)
+        scale = int(m.group(1)) if (m := re.search(r'scale="(-?\d+)"', attrs)) else 0
+        n = float(re.sub(r"<[^>]+>|[,\s]", "", val)) * 10 ** scale
+        is_b = bool(re.search(r"class\s*b", ctx.get(ref, ""), re.I))
+        total += n / class_b_per_a if (is_b and class_b_per_a) else n
+        found = True
+    return total if found else None

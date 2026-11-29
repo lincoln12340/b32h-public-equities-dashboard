@@ -1,0 +1,4 @@
+symbol,label,note
+SPY,S&P 500 (SPY ETF proxy),Index data needs a licence; ETF used as a labelled proxy
+ACWI,MSCI ACWI (ACWI ETF proxy),Index data needs a licence; ETF used as a labelled proxy
+QQQ,Nasdaq 100 (QQQ ETF proxy),Index data needs a licence; ETF used as a labelled proxy

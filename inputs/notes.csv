@@ -1,0 +1,5 @@
+ticker,note
+GOOGL,GAAP earnings include mark-to-market gains and losses on private stakes (non-marketable equity securities). P/E can be flattered or depressed in any quarter; use free-cash-flow yield alongside.
+AMZN,GAAP earnings include mark-to-market gains and losses on its private stakes and other equity holdings. Treat P/E with caution; use FCF yield and EV/EBITDA.
+BRK.A,An insurer-conglomerate: GAAP earnings swing with unrealised investment gains and EV/EBITDA is not meaningful. Price-to-book is the better yardstick.
+SPCX,Recently listed: short price history (no 1Y or 3Y return) and a short filing record. Fundamentals are shown only where XBRL data exists.
