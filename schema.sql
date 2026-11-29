@@ -63,3 +63,8 @@ WITH pos AS (
     FROM holdings h LEFT JOIN v_latest_price lp ON lp.symbol = h.symbol
 )
 SELECT *, market_value / (SELECT SUM(market_value) FROM pos) AS weight FROM pos;
+
+CREATE TABLE IF NOT EXISTS source_diffs (
+    ticker TEXT NOT NULL, metric TEXT NOT NULL, sec_value REAL, yahoo_value REAL,
+    diff REAL, kind TEXT, flagged INTEGER, PRIMARY KEY (ticker, metric)
+);

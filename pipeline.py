@@ -36,7 +36,7 @@ def run(skip_13f=False, skip_filings=False, log=print):
 
     log("3/5 Fetching SEC fundamentals (XBRL company facts)")
     prices = store.query(con, "SELECT symbol, close FROM v_latest_price").set_index("symbol").close
-    frames = []
+    frames, diff_rows = [], []
     for r in holdings.itertuples():
         if pd.isna(r.cik) or r.symbol not in prices:
             store.log_refresh(con, "fundamentals", r.ticker, FUND_SOURCE, "gap", "no CIK or no price")
@@ -52,6 +52,7 @@ def run(skip_13f=False, skip_filings=False, log=print):
                 store.log_refresh(con, "ebitda_yahoo", r.ticker, "Yahoo Finance via yfinance (free, unofficial)", "ok" if f["ebitda_yahoo"] else "gap", "")
             except Exception as exc:
                 store.log_refresh(con, "ebitda_yahoo", r.ticker, "Yahoo Finance via yfinance (free, unofficial)", "gap", str(exc)[:150])
+            diff_rows += [{**d, "ticker": r.ticker} for d in f.get("diffs", [])]
             frames.append(metrics.fundamentals_rows(r.ticker, f))
             have = sum(1 for m in metrics.FUND_ORDER if f.get(m) is not None)
             store.log_refresh(con, "fundamentals", r.ticker, FUND_SOURCE, "ok" if have > 3 else "gap", f"{have}/{len(metrics.FUND_ORDER)} metrics; period to {f.get('period_end')}")
@@ -59,6 +60,7 @@ def run(skip_13f=False, skip_filings=False, log=print):
             store.log_refresh(con, "fundamentals", r.ticker, FUND_SOURCE, "gap", str(exc)[:200])
             log(f"   GAP: fundamentals for {r.ticker}: {exc}")
     store.replace_table(con, "fundamentals", pd.concat(frames) if frames else pd.DataFrame())
+    store.replace_table(con, "source_diffs", pd.DataFrame(diff_rows))
 
     if not skip_filings:
         log("4/5 Fetching filings and Form 4 insider transactions")

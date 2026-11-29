@@ -135,3 +135,14 @@ def test_reconcile_ties_and_detects_missing_price(tmp_path):
     assert checks["Every position has a price"] == "PASS"
     assert checks["Total market value: SQL view equals independent recomputation"] == "PASS"
     assert checks["Weights sum to 100%"] == "PASS"
+
+
+def test_compare_with_yahoo_flags_only_big_differences():
+    sec = {"revenue_ttm": 100.0, "op_margin": 0.30, "net_margin": 0.20, "pe": 20.0, "ev_ebitda": None}
+    yh = {"revenue": 104.0, "op_margin": 0.34, "net_margin": 0.21, "pe": 30.0, "ev_ebitda": 15.0}
+    got = {r["metric"]: r for r in metrics.compare_with_yahoo(sec, yh)}
+    assert not got["revenue_ttm"]["flagged"]            # 4% apart
+    assert got["op_margin"]["flagged"]                   # 4 points apart
+    assert not got["net_margin"]["flagged"]              # 1 point apart
+    assert got["pe"]["flagged"] and got["pe"]["diff"] == pytest.approx(20 / 30 - 1)
+    assert "ev_ebitda" not in got                        # no SEC figure: nothing to compare

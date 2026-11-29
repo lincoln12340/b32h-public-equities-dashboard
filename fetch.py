@@ -129,4 +129,6 @@ def yahoo_ebitda(con, symbol: str) -> dict:
     info = yf.Ticker(symbol).info
     store.save_raw(con, "yahoo_info", f"yfinance:{symbol}", json.dumps(info, default=str).encode(), 200, f"{symbol}.json")
     return {"ebitda": info.get("ebitda"), "ev_ebitda": info.get("enterpriseToEbitda"), "ev": info.get("enterpriseValue"),
-            "gross_margin": info.get("grossMargins"), "op_margin": info.get("operatingMargins")}
+            "gross_margin": info.get("grossMargins"), "op_margin": info.get("operatingMargins"),
+            "net_margin": info.get("profitMargins"), "revenue": info.get("totalRevenue"), "fcf": info.get("freeCashflow"),
+            "pe": info.get("trailingPE"), "pb": info.get("priceToBook"), "market_cap": info.get("marketCap")}

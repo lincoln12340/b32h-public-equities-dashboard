@@ -14,7 +14,7 @@
 **Limitations.**
 - SPCX has under six months of history (no 1Y or 3Y return) and no full fiscal year in XBRL, so its P/E and FCF yield are n/a and growth and margins are year-to-date. Where filings lack an input (gross margin for most names, Berkshire and SpaceX EV/EBITDA), Yahoo's figure is shown and tagged. Portfolio risk statistics exclude it by default.
 - 13F is long-only and lagged up to 45 days. The bulk file for the latest quarter was not yet published, so the holders table is as of 30 June 2026 and the watchlist as of 30 September. One filer reported impossible share counts and is excluded and flagged.
-- EV excludes leases. SEC-derived EBITDA is cross-checked against Yahoo's; Meta and Nvidia differ by over 10% and are flagged. Alphabet and Amazon earnings include gains on private stakes and Berkshire's swing with investments, so P/E is flagged and Berkshire shows P/B.
+- EV excludes leases. SEC figures stay primary and are compared with Yahoo's across nine metrics; differences beyond 10% (2 points for margins) are flagged beside the number. Today 15 of 54 differ, mostly free-cash-flow definitions, plus Nvidia, where Yahoo likely includes a newer quarter. Alphabet and Amazon earnings include gains on private stakes and Berkshire's swing with investments, so P/E is flagged and Berkshire shows P/B.
 - Betas use ETF proxies; the stress test is linear (value x beta x shock).
 - Yahoo is not a contractual source.
 

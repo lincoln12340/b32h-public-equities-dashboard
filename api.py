@@ -102,12 +102,13 @@ def fundamentals():
     yahoo_notes = config.load_yahoo_notes()
     src = store.query(con, "SELECT ticker, metric FROM fundamentals WHERE metric IN ('ev_ebitda','gross_margin','op_margin') AND detail IS NOT NULL")
     from_yahoo = {t: set(g.metric) for t, g in src.groupby("ticker")}
+    diffs = store.query(con, "SELECT * FROM source_diffs")
     out = []
     for t in pos.ticker:
         row = {m: (num(f.loc[t, m]) if t in f.index and m in f.columns else None) for m in metrics.FUND_ORDER}
         ys = sorted(from_yahoo.get(t, ()))
         out.append({"ticker": t, "name": pos.set_index("ticker").name[t], "period": per.period.get(t), "note": notes.get(t),
-                    "yahoo": ys, "yahoo_notes": {m: yahoo_notes[(t, m)] for m in ys if (t, m) in yahoo_notes}, **row})
+                    "diffs": rows(diffs[diffs.ticker == t].drop(columns="ticker")), "yahoo": ys, "yahoo_notes": {m: yahoo_notes[(t, m)] for m in ys if (t, m) in yahoo_notes}, **row})
     return {"rows": out, "freshness": store.freshness(con, "fundamentals"), "freshness_yahoo": store.freshness(con, "ebitda_yahoo")}
 
 

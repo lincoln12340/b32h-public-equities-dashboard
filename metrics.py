@@ -210,9 +210,30 @@ FUND_ORDER = ["revenue_ttm", "revenue_growth", "gross_margin", "op_margin", "net
 YAHOO_NOTE = "Yahoo Finance (SEC filings lack the inputs)"
 
 
+TOL_REL, TOL_PP = 0.10, 0.02  # flag if a level differs by more than 10%, or a margin by more than 2 percentage points
+COMPARE = {  # our metric: (key in Yahoo data, how to compare)
+    "revenue_ttm": ("revenue", "rel"), "ebitda_ttm": ("ebitda", "rel"), "op_margin": ("op_margin", "pp"), "net_margin": ("net_margin", "pp"),
+    "fcf_ttm": ("fcf", "rel"), "pe": ("pe", "rel"), "pb": ("pb", "rel"), "market_cap": ("market_cap", "rel"), "ev_ebitda": ("ev_ebitda", "rel"),
+}
+
+
+def compare_with_yahoo(f: dict, y: dict) -> list:
+    """SEC-based figures stay primary. Compare each with Yahoo's and flag differences beyond the tolerance."""
+    rows = []
+    for metric, (key, kind) in COMPARE.items():
+        a, b = f.get(metric), y.get(key)
+        if a is None or b in (None, 0):
+            continue
+        diff = a - b if kind == "pp" else a / b - 1
+        rows.append({"metric": metric, "sec_value": float(a), "yahoo_value": float(b), "diff": float(diff), "kind": kind,
+                     "flagged": int(abs(diff) > (TOL_PP if kind == "pp" else TOL_REL))})
+    return rows
+
+
 def apply_yahoo_ebitda(f: dict, y: dict) -> dict:
     """Keep Yahoo's EBITDA for cross-checking. Fill EV/EBITDA and margins from Yahoo only where the SEC-based figure is missing."""
     f = dict(f)
+    f["diffs"] = compare_with_yahoo(f, y)  # before any Yahoo fill-in, so only SEC-based figures are compared
     f["ebitda_yahoo"] = y.get("ebitda")
     f["sources"] = {}
     for metric in ("ev_ebitda", "gross_margin", "op_margin"):
@@ -278,13 +299,12 @@ def reconcile(con) -> pd.DataFrame:
     dates = priced.price_date.nunique()
     add("All positions priced on the same date", dates == 1, f"{dates} distinct price date(s)")
 
-    fund = store.query(con, "SELECT ticker, metric, value FROM fundamentals WHERE metric IN ('ebitda_ttm','ebitda_yahoo')").pivot(index="ticker", columns="metric", values="value")
-    if {"ebitda_ttm", "ebitda_yahoo"} <= set(fund.columns):
-        both = fund.dropna()
-        gap = ((both.ebitda_ttm / both.ebitda_yahoo) - 1).abs()
-        off = gap[gap > 0.10]
-        add("EBITDA from SEC filings agrees with Yahoo (within 10%)", True if off.empty else None,
-            f"{len(both)} compared; " + ("all within 10%" if off.empty else "; ".join(f"{t} differs {g:.0%}" for t, g in off.items())))
+    d = store.query(con, "SELECT * FROM source_diffs")
+    if len(d):
+        off = d[d.flagged == 1]
+        add("SEC-based figures agree with Yahoo (revenue, EBITDA, margins, P/E, P/B, FCF, market cap, EV/EBITDA)", True if off.empty else None,
+            f"{len(d)} comparisons, {len(off)} differ beyond tolerance (10%, or 2 points for margins): "
+            + ("none" if off.empty else ", ".join(f"{r.ticker} {r.metric}" for r in off.itertuples()))[:400] + ". SEC filings remain the primary source.")
     for area in ("prices", "fundamentals", "filings", "form4", "thirteenf"):
         bad = store.query(con, "SELECT item, note FROM refresh_log WHERE area=? AND status!='ok'", (area,))
         add(f"Source gaps: {area}", True if bad.empty else None, "none" if bad.empty else "; ".join(f"{r.item}: {r.note}" for r in bad.itertuples())[:300])
