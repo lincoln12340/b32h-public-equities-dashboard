@@ -40,37 +40,29 @@ export default function Overview({ summary }) {
 
 function Returns({ summary }) {
   const s = useApi("/api/returns");
-  const [ref, setRef] = useState(summary.benchmarks[0].symbol);
+  const [view, setView] = useState("abs"); // "abs" or a benchmark symbol
+  const short = (b) => b.label.split(" (")[0];
+  const options = [["abs", "Return"], ...summary.benchmarks.map((b) => [b.symbol, `vs ${short(b)}`])];
   return (
     <Card
       title="Returns"
-      sub="Total return (adjusted close) with excess return against a chosen benchmark"
-      right={<Seg value={ref} onChange={setRef} options={summary.benchmarks.map((b) => [b.symbol, b.label.split(" (")[0]])} />}
+      sub={view === "abs" ? "Total return (adjusted close)" : `Return minus ${summary.benchmarks.find((b) => b.symbol === view).label} over the same period (percentage points)`}
+      right={<Seg value={view} onChange={setView} options={options} />}
     >
       <Load s={s}>
         {(d) => {
-          const base = d.rows.find((r) => r.key === ref).returns;
+          const base = view === "abs" ? null : d.rows.find((r) => r.key === view).returns;
+          const val = (r, h) => (base === null ? r.returns[h] : r.returns[h] === null || base[h] === null || r.key === view ? null : r.returns[h] - base[h]);
           const pcov = d.horizons.filter((h) => d.coverage[h] < 0.999);
           return (
             <>
               <Table
                 cols={[
                   { label: "", render: (r) => <span className={r.kind === "position" ? "tk" : ""}>{r.label}</span> },
-                  ...d.horizons.flatMap((h) => [
-                    { label: h, right: true, render: (r) => <Delta v={r.returns[h]} /> },
-                  ]),
+                  ...d.horizons.map((h) => ({ label: h, right: true, render: (r) => (r.key === view ? <span className="muted">benchmark</span> : <Delta v={val(r, h)} />) })),
                 ]}
                 rows={d.rows}
                 rowClass={(r) => (r.kind === "benchmark" ? "bench" : r.kind === "portfolio" ? "sep" : "")}
-              />
-              <h2 style={{ fontSize: 14, margin: "22px 0 4px" }}>Excess return vs {summary.benchmarks.find((b) => b.symbol === ref).label}</h2>
-              <Table
-                cols={[
-                  { label: "", render: (r) => <span className="tk">{r.label}</span> },
-                  ...d.horizons.map((h) => ({ label: h, right: true, render: (r) => <Delta v={r.returns[h] === null || base[h] === null ? null : r.returns[h] - base[h]} /> })),
-                ]}
-                rows={d.rows.filter((r) => r.kind !== "benchmark")}
-                rowClass={(r) => (r.kind === "portfolio" ? "sep" : "")}
               />
               {pcov.length > 0 && (
                 <div className="callout info" style={{ marginTop: 14 }}>
