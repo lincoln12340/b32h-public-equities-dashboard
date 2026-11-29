@@ -100,7 +100,7 @@ def fundamentals():
     per = store.query(con, "SELECT ticker, MAX(period) AS period, MAX(detail) AS detail FROM fundamentals GROUP BY ticker").set_index("ticker")
     notes = config.load_notes()
     ebitda_notes = config.load_ebitda_notes()
-    src = store.query(con, "SELECT ticker, detail FROM fundamentals WHERE metric='ev_ebitda'").set_index("ticker").detail
+    src = store.query(con, "SELECT ticker, detail FROM fundamentals WHERE metric='ev_ebitda' AND detail IS NOT NULL").set_index("ticker").detail
     out = []
     for t in pos.ticker:
         row = {m: (num(f.loc[t, m]) if t in f.index and m in f.columns else None) for m in metrics.FUND_ORDER}

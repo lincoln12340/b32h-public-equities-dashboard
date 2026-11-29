@@ -49,3 +49,14 @@ def test_refresh_disabled_on_hosted_demo(client, monkeypatch):
     c, _ = client
     monkeypatch.setattr(api, "READ_ONLY", True)
     assert c.post("/api/refresh").status_code == 403
+
+
+def test_fundamentals_endpoint_with_and_without_yahoo_source(client):
+    c, con = client
+    seed(con)
+    rows = [{"ticker": "AMZN", "metric": "ev_ebitda", "value": 15.0, "period": "2026-09-30", "detail": None},
+            {"ticker": "BRK.A", "metric": "ev_ebitda", "value": 8.3, "period": "2026-09-30", "detail": "Yahoo Finance (SEC filings lack the inputs)"}]
+    store.replace_table(con, "fundamentals", pd.DataFrame(rows))
+    out = {r["ticker"]: r for r in c.get("/api/fundamentals").json()["rows"]}
+    assert out["AMZN"]["ev_ebitda_source"] is None and out["AMZN"]["ev_ebitda_note"] is None
+    assert out["BRK.A"]["ev_ebitda_source"].startswith("Yahoo") and out["BRK.A"]["ev_ebitda_note"]
