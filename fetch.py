@@ -124,8 +124,9 @@ def cover_page_shares(con, cik: int, sub: dict, class_b_per_a: float = None):
 
 
 def yahoo_ebitda(con, symbol: str) -> dict:
-    """Trailing EBITDA and EV/EBITDA as reported by Yahoo Finance (via yfinance); raw info saved. Used only where SEC data has no figure."""
+    """EBITDA, EV/EBITDA and margins as reported by Yahoo Finance (via yfinance); raw info saved. Used only where SEC data has no figure."""
     import yfinance as yf
     info = yf.Ticker(symbol).info
     store.save_raw(con, "yahoo_info", f"yfinance:{symbol}", json.dumps(info, default=str).encode(), 200, f"{symbol}.json")
-    return {"ebitda": info.get("ebitda"), "ev_ebitda": info.get("enterpriseToEbitda"), "ev": info.get("enterpriseValue")}
+    return {"ebitda": info.get("ebitda"), "ev_ebitda": info.get("enterpriseToEbitda"), "ev": info.get("enterpriseValue"),
+            "gross_margin": info.get("grossMargins"), "op_margin": info.get("operatingMargins")}

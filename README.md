@@ -45,7 +45,7 @@ Front-end development (optional): `cd web; npm install; npm run dev` (proxies `/
 ## Data sources
 
 * **Prices (positions and ETF proxies):** Yahoo Finance chart endpoint, free and unofficial, no key. It can change or throttle without notice. Production: Twelve Data (about $79 a month for prices and FX).
-* **EBITDA fallback:** Yahoo Finance via `yfinance`, used only where SEC filings lack the inputs (Berkshire, SpaceX), labelled "Yahoo" in the table and cross-checked against SEC figures elsewhere.
+* **Yahoo fallback:** Yahoo Finance via `yfinance` fills EV/EBITDA, gross margin and operating margin only where SEC filings lack the inputs. Each such cell is tagged "Yahoo" with an explanation (`inputs/yahoo_notes.csv`); EBITDA is cross-checked against SEC figures where both exist.
 * **Fundamentals, filings, Form 4, 13F:** SEC EDGAR (free): submissions API, XBRL company facts, Form 4 XML, 13F bulk data sets and 13F-HR information tables.
 * **Benchmarks:** index data needs licences, so labelled ETF proxies are used: SPY (S&P 500), ACWI (MSCI ACWI), QQQ (Nasdaq 100).
 

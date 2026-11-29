@@ -43,5 +43,7 @@ def load_notes() -> dict:
 CLASS_B_PER_A = {"BRK.A": 1500}
 
 
-def load_ebitda_notes() -> dict:
-    return dict(pd.read_csv(INPUTS / "ebitda_notes.csv").values)
+def load_yahoo_notes() -> dict:
+    """{(ticker, metric): note} explaining why a Yahoo figure is shown."""
+    df = pd.read_csv(INPUTS / "yahoo_notes.csv")
+    return {(r.ticker, r.metric): r.note for r in df.itertuples()}

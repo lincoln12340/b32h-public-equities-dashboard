@@ -1,0 +1,4 @@
+ticker,metric,note
+BRK.A,ev_ebitda,"Filings give no operating income for this insurer-conglomerate, so Yahoo's figure is shown. It is derived from pre-tax income and so includes investment and insurance gains; treat it as indicative only. Price-to-book is the better yardstick."
+SPCX,ev_ebitda,"No full fiscal year in the filings yet, so Yahoo's trailing figure (last four quarters) is shown. A young, fast-growing company with a thin and volatile EBITDA base: the multiple is very high and can swing a lot between quarters."
+BRK.A,op_margin,"Filings have no operating income line for an insurer. Yahoo's figure equals its gross margin, a construction that is not meaningful for an insurer: treat it as indicative only."

@@ -51,12 +51,22 @@ def test_refresh_disabled_on_hosted_demo(client, monkeypatch):
     assert c.post("/api/refresh").status_code == 403
 
 
-def test_fundamentals_endpoint_with_and_without_yahoo_source(client):
+def test_fundamentals_endpoint_marks_yahoo_filled_metrics(client):
     c, con = client
     seed(con)
+    y = "Yahoo Finance (SEC filings lack the inputs)"
     rows = [{"ticker": "AMZN", "metric": "ev_ebitda", "value": 15.0, "period": "2026-09-30", "detail": None},
-            {"ticker": "BRK.A", "metric": "ev_ebitda", "value": 8.3, "period": "2026-09-30", "detail": "Yahoo Finance (SEC filings lack the inputs)"}]
+            {"ticker": "AMZN", "metric": "gross_margin", "value": 0.5, "period": "2026-09-30", "detail": y},
+            {"ticker": "BRK.A", "metric": "ev_ebitda", "value": 8.3, "period": "2026-09-30", "detail": y}]
     store.replace_table(con, "fundamentals", pd.DataFrame(rows))
     out = {r["ticker"]: r for r in c.get("/api/fundamentals").json()["rows"]}
-    assert out["AMZN"]["ev_ebitda_source"] is None and out["AMZN"]["ev_ebitda_note"] is None
-    assert out["BRK.A"]["ev_ebitda_source"].startswith("Yahoo") and out["BRK.A"]["ev_ebitda_note"]
+    assert out["AMZN"]["yahoo"] == ["gross_margin"] and out["AMZN"]["yahoo_notes"] == {}
+    assert out["BRK.A"]["yahoo"] == ["ev_ebitda"] and out["BRK.A"]["yahoo_notes"]["ev_ebitda"]
+
+
+def test_yahoo_fills_only_missing_values():
+    import metrics
+    f = metrics.apply_yahoo_ebitda({"ev_ebitda": 15.0, "gross_margin": None, "op_margin": None},
+                                   {"ebitda": 1.0, "ev_ebitda": 99.0, "gross_margin": 0.4, "op_margin": None})
+    assert f["ev_ebitda"] == 15.0 and f["gross_margin"] == 0.4 and f["op_margin"] is None
+    assert list(f["sources"]) == ["gross_margin"]

@@ -211,18 +211,19 @@ YAHOO_NOTE = "Yahoo Finance (SEC filings lack the inputs)"
 
 
 def apply_yahoo_ebitda(f: dict, y: dict) -> dict:
-    """Keep Yahoo's EBITDA for cross-checking; use Yahoo's EV/EBITDA only where the SEC-based figure is missing."""
+    """Keep Yahoo's EBITDA for cross-checking. Fill EV/EBITDA and margins from Yahoo only where the SEC-based figure is missing."""
     f = dict(f)
     f["ebitda_yahoo"] = y.get("ebitda")
-    f["ev_ebitda_source"] = None
-    if f.get("ev_ebitda") is None and y.get("ev_ebitda"):
-        f["ev_ebitda"], f["ev_ebitda_source"] = y["ev_ebitda"], YAHOO_NOTE
+    f["sources"] = {}
+    for metric in ("ev_ebitda", "gross_margin", "op_margin"):
+        if f.get(metric) is None and y.get(metric) is not None:
+            f[metric], f["sources"][metric] = y[metric], YAHOO_NOTE
     return f
 
 
 def fundamentals_rows(ticker: str, f: dict) -> pd.DataFrame:
     rows = [{"ticker": ticker, "metric": m, "value": f.get(m), "period": f.get("period_end"),
-             "detail": f.get("revenue_growth_basis") if m == "revenue_growth" else (f.get("ev_ebitda_source") if m == "ev_ebitda" else None)} for m in FUND_ORDER]
+             "detail": f.get("revenue_growth_basis") if m == "revenue_growth" else f.get("sources", {}).get(m)} for m in FUND_ORDER]
     return pd.DataFrame(rows)
 
 
