@@ -56,7 +56,7 @@ export function Card({ title, sub, right, children, className = "" }) {
 }
 
 export const Kpi = ({ label, value, hint }) => (
-  <div className="card kpi"><div className="label">{label}</div><div className="value">{value}</div>{hint && <div className="hint">{hint}</div>}</div>
+  <div className="kpi"><div className="label">{label}</div><div className="value">{value}</div>{hint && <div className="hint">{hint}</div>}</div>
 );
 
 export function Seg({ value, onChange, options }) {

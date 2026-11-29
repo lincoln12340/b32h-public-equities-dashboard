@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS holdings (
     cusip TEXT, issuer_match TEXT, cik INTEGER
 );
 CREATE TABLE IF NOT EXISTS prices (
-    symbol TEXT NOT NULL, date TEXT NOT NULL, close REAL, adj_close REAL,
+    symbol TEXT NOT NULL, date TEXT NOT NULL, close REAL, adj_close REAL, volume REAL,
     PRIMARY KEY (symbol, date)
 );
 CREATE TABLE IF NOT EXISTS fundamentals (

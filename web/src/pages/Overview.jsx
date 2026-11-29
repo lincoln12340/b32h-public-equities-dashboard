@@ -10,14 +10,15 @@ export default function Overview({ summary }) {
   return (
     <>
       <PageHead title="Portfolio overview">Seven single-stock positions. Every figure is pulled by code from public sources; the source and refresh time sit under each section.</PageHead>
-      <div className="grid g4">
+      <div className="stats">
         <Kpi label="Total market value" value={usd(summary.total_mv)} hint={`${positions.length} positions`} />
         <Kpi label="Largest position" value={pct(Math.max(...positions.map((p) => p.weight)))} hint={positions.reduce((a, b) => (b.weight > a.weight ? b : a)).name} />
         <Kpi label="Prices as of" value={summary.price_date} hint="Last close" />
-        <Kpi label="Data checks" value={<span className={bad ? "neg" : warn ? "" : "pos"}>{ck.PASS || 0} passed</span>} hint={`${ck.WARN || 0} warnings, ${ck.FAIL || 0} failed`} />
+        <Kpi label="Data checks" value={<span className={bad ? "neg" : warn ? "" : "pos"}>{ck.PASS || 0} passed</span>} hint={`${ck.WARN || 0} warning${(ck.WARN || 0) === 1 ? "" : "s"}, ${ck.FAIL || 0} failed`} />
       </div>
       <Card title="Allocation" sub="Share of total market value">
         <div className="stack">{positions.map((p) => <div key={p.ticker} title={`${p.ticker} ${pct(p.weight)}`} style={{ width: `${p.weight * 100}%`, background: colorOf[p.ticker] }} />)}</div>
+        <div className="legend">{positions.map((p) => <span key={p.ticker}><span className="dot" style={{ background: colorOf[p.ticker] }} />{p.ticker} {pct(p.weight)}</span>)}</div>
       </Card>
       <Card title="Positions">
         <Table

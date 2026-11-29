@@ -54,13 +54,14 @@ def fetch_raw(con, source, url, name, sec=False) -> bytes:
 
 
 def parse_yahoo_chart(payload: dict) -> pd.DataFrame:
-    """Turn a Yahoo chart response into date / close / adj_close rows."""
+    """Turn a Yahoo chart response into date / close / adj_close / volume rows."""
     res = payload["chart"]["result"][0]
     offset = res["meta"].get("gmtoffset", 0)
     dates = [dt.datetime.fromtimestamp(t + offset, dt.timezone.utc).strftime("%Y-%m-%d") for t in res["timestamp"]]
     close = res["indicators"]["quote"][0]["close"]
     adj = res["indicators"].get("adjclose", [{}])[0].get("adjclose", close)
-    df = pd.DataFrame({"date": dates, "close": close, "adj_close": adj}).dropna(subset=["close"])
+    volume = res["indicators"]["quote"][0].get("volume") or [None] * len(dates)
+    df = pd.DataFrame({"date": dates, "close": close, "adj_close": adj, "volume": volume}).dropna(subset=["close"])
     return df.drop_duplicates("date", keep="last")
 
 

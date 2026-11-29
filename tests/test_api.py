@@ -91,10 +91,12 @@ def test_entry_uses_live_price_and_rescales_valuation(client, monkeypatch):
     assert out["prices"]["AMZN"]["live"] is True
 
 
-def test_trend_statistics(client):
+def test_trend_series_has_price_and_volume(client):
     c, con = client
     seed(con)
+    con.execute("UPDATE prices SET volume = 1000 WHERE symbol = 'GOOGL'")
+    con.commit()
     t = c.get("/api/trend/GOOGL?window=3M").json()
-    assert t["live"] is None and t["stats"]["ma200"] is None   # only 30 days of history seeded
-    assert t["stats"]["pct_from_high"] == pytest.approx(0.0)    # seeded prices rise every day
+    assert t["live"] is None and len(t["series"]) == 30 and t["has_volume"]
+    assert t["series"][-1]["volume"] == 1000 and t["period_change"] > 0
     assert c.get("/api/trend/NOPE").status_code == 404

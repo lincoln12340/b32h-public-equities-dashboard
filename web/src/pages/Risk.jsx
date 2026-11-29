@@ -28,7 +28,7 @@ export default function Risk({ summary }) {
           const st = d.stress;
           return (
             <>
-              <div className="grid g4">
+              <div className="stats">
                 <Kpi label="Largest position" value={pct(c.top1)} />
                 <Kpi label="Top 3 positions" value={pct(c.top3)} />
                 <Kpi label="Concentration (HHI)" value={num(c.hhi, 3)} hint="1.0 = one stock" />

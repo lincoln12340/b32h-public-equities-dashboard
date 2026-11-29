@@ -32,7 +32,7 @@ export default function Filings({ summary }) {
                 )}
                 <Foot>{d.freshness}</Foot>
               </Card>
-              <div className="grid g4" style={{ marginTop: 16 }}>
+              <div className="stats" style={{ marginTop: 16 }}>
                 <Kpi label="Open-market buys" value={<span className="pos">{buys}</span>} hint="Code P in recent filings" />
                 <Kpi label="Open-market sales" value={<span className="neg">{sells}</span>} hint="Code S in recent filings" />
               </div>

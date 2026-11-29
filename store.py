@@ -18,6 +18,9 @@ def connect(path=None) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path)
     con.executescript((config.ROOT / "schema.sql").read_text(encoding="utf-8"))
+    if "volume" not in [r[1] for r in con.execute("PRAGMA table_info(prices)")]:  # databases created before volume was stored
+        con.execute("ALTER TABLE prices ADD COLUMN volume REAL")
+        con.commit()
     return con
 
 

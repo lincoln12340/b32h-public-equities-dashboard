@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, Foot, Load, PageHead, Pill, Seg, num, pct, useApi } from "../lib.jsx";
 
 const METRICS = [["price", "Price ($)"], ["pe", "P/E"], ["pb", "P/B"], ["fcf_yield", "FCF yield (%)"]];
@@ -42,8 +42,8 @@ export default function Entry({ summary }) {
 
   return (
     <>
-      <PageHead title="Entry signals" right={anyLive ? <Pill kind="pos">● Live quotes</Pill> : <Pill>Last close</Pill>}>
-        Set the price or valuation level you would act at for each stock. The dashboard flags it when the level is reached, and shows the trend so you can judge the timing.
+      <PageHead title="Entry signals" right={anyLive ? <Pill kind="pos">Live quotes</Pill> : <Pill>Last close</Pill>}>
+        Set the price or valuation level you would act at for each stock. The dashboard flags it when the level is reached, and shows price and volume so you can judge the timing.
       </PageHead>
       <Load s={s}>
         {() => (
@@ -103,57 +103,48 @@ function TrendCard({ tickers, flags, prices }) {
   const [w, setW] = useState("1Y");
   const s = useApi(`/api/trend/${encodeURIComponent(t)}?window=${w}`, [t, w]);
   const levels = flags.filter((f) => f.ticker === t && f.metric === "price");
+  const axis = { tick: { fontSize: 12, fill: "var(--muted)" }, stroke: "var(--line)", tickLine: false };
+  const tip = { contentStyle: { background: "var(--card)", border: "1px solid var(--line)", borderRadius: 8, fontSize: 13, boxShadow: "none" } };
   return (
-    <Card
-      title="Price trend"
-      sub="Daily close with 50 and 200-day moving averages; your price levels are drawn as dashed lines"
-      right={<div className="row"><Seg value={w} onChange={setW} options={["3M", "6M", "1Y", "3Y"]} /></div>}
-    >
-      <div className="chips" style={{ marginBottom: 14 }}>{tickers.map((x) => <button key={x} className={`chip ${x === t ? "on" : ""}`} onClick={() => setT(x)}>{x}</button>)}</div>
+    <Card title="Price and volume" right={<Seg value={w} onChange={setW} options={["1M", "3M", "6M", "1Y", "3Y"]} />}>
+      <div className="chips" style={{ margin: "12px 0 18px" }}>{tickers.map((x) => <button key={x} className={`chip ${x === t ? "on" : ""}`} onClick={() => setT(x)}>{x}</button>)}</div>
       <Load s={s}>
-        {(d) => {
-          const st = d.stats;
-          const sign = (v) => (v === null ? null : <span className={v >= 0 ? "pos" : "neg"}>{pct(v, 1, true)}</span>);
-          return (
-            <>
-              <div className="row" style={{ marginBottom: 6, gap: 18 }}>
-                <div><span style={{ fontSize: 26, fontWeight: 700 }}>${num(d.last, 2)}</span> {d.live ? <Pill kind="pos">● live</Pill> : <Pill>last close</Pill>}</div>
-                <span className="muted">{d.live ? `quote as of ${d.live.asof}` : `close ${d.close_date}`}</span>
-              </div>
-              <div style={{ height: 340 }}>
+        {(d) => (
+          <>
+            <div className="quote">
+              <span className="px">${num(d.last, 2)}</span>
+              {d.day_change !== null && <span className={d.day_change >= 0 ? "pos" : "neg"}>{pct(d.day_change, 2, true)} today</span>}
+              <span className="muted">{pct(d.period_change, 1, true)} over {w}</span>
+              {d.live ? <Pill kind="pos">Live</Pill> : <Pill>Last close</Pill>}
+              <span className="muted" style={{ fontSize: 12.5 }}>{d.live ? `as of ${d.live.asof}` : d.close_date}</span>
+            </div>
+            <div style={{ height: 280 }}>
+              <ResponsiveContainer>
+                <LineChart data={d.series} syncId="trend" margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
+                  <CartesianGrid stroke="var(--line)" vertical={false} />
+                  <XAxis dataKey="date" hide />
+                  <YAxis {...axis} axisLine={false} domain={["auto", "auto"]} width={52} tickFormatter={(v) => num(v, 0)} />
+                  <Tooltip {...tip} formatter={(v) => [`$${num(v, 2)}`, "Close"]} />
+                  <Line isAnimationActive={false} type="monotone" dataKey="close" dot={false} stroke="var(--ink)" strokeWidth={1.8} />
+                  {levels.map((l) => <ReferenceLine key={l.level} y={l.level} stroke={l.status === "REACHED" ? "#047857" : "#4f46e5"} strokeDasharray="5 4" label={{ value: `Entry ${num(l.level, 2)}`, fill: l.status === "REACHED" ? "#047857" : "#4f46e5", fontSize: 12, position: "insideBottomRight" }} />)}
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+            {d.has_volume && (
+              <div style={{ height: 110 }}>
                 <ResponsiveContainer>
-                  <LineChart data={d.series} margin={{ left: 0, right: 8, top: 8 }}>
-                    <CartesianGrid stroke="var(--line)" vertical={false} />
-                    <XAxis dataKey="date" tick={{ fontSize: 12, fill: "var(--muted)" }} minTickGap={50} tickFormatter={(v) => v.slice(0, 7)} stroke="var(--line)" />
-                    <YAxis tick={{ fontSize: 12, fill: "var(--muted)" }} domain={["auto", "auto"]} stroke="var(--line)" width={54} tickFormatter={(v) => num(v, 0)} />
-                    <Tooltip contentStyle={{ background: "var(--card)", border: "1px solid var(--line)", borderRadius: 10 }} formatter={(v) => (v === null ? "-" : num(v, 2))} />
-                    <Legend />
-                    <Line isAnimationActive={false} type="monotone" dataKey="close" name="Close" dot={false} stroke="#3b5bdb" strokeWidth={2.2} />
-                    <Line isAnimationActive={false} type="monotone" dataKey="ma50" name="50-day avg" dot={false} stroke="#f08c00" strokeWidth={1.4} connectNulls={false} />
-                    <Line isAnimationActive={false} type="monotone" dataKey="ma200" name="200-day avg" dot={false} stroke="#868e96" strokeWidth={1.4} connectNulls={false} />
-                    <ReferenceLine y={d.last} stroke="#0ca678" strokeDasharray="2 3" label={{ value: "now", fill: "#0ca678", fontSize: 12, position: "insideTopRight" }} />
-                    {levels.map((l) => <ReferenceLine key={l.level} y={l.level} stroke={l.status === "REACHED" ? "#15803d" : "#e64980"} strokeDasharray="6 4" label={{ value: `entry ${num(l.level, 2)}`, fill: "#e64980", fontSize: 12, position: "insideBottomRight" }} />)}
-                  </LineChart>
+                  <BarChart data={d.series} syncId="trend" margin={{ left: 0, right: 8, top: 0, bottom: 0 }}>
+                    <XAxis dataKey="date" {...axis} minTickGap={60} tickFormatter={(v) => v.slice(0, 7)} />
+                    <YAxis {...axis} axisLine={false} width={52} tickFormatter={(v) => `${(v / 1e6).toFixed(0)}m`} />
+                    <Tooltip {...tip} formatter={(v) => [`${(v / 1e6).toFixed(1)}m shares`, "Volume"]} />
+                    <Bar dataKey="volume" fill="var(--muted)" opacity={0.55} isAnimationActive={false} />
+                  </BarChart>
                 </ResponsiveContainer>
               </div>
-              <div className="grid g4" style={{ marginTop: 14 }}>
-                <div><div className="muted">52-week range</div>
-                  <div className="bar" style={{ margin: "8px 0 4px", height: 8 }}><div style={{ width: `${(st.range_pos ?? 0) * 100}%` }} /></div>
-                  <div className="muted" style={{ fontSize: 12 }}>${num(st.low_52w, 2)} to ${num(st.high_52w, 2)} · {sign(st.pct_from_high)} from high</div></div>
-                <div><div className="muted">Versus 50-day / 200-day average</div>
-                  <div style={{ fontWeight: 600, marginTop: 4 }}>{sign(st.vs_ma50) ?? "n/a"} / {sign(st.vs_ma200) ?? "n/a"}</div>
-                  <div className="muted" style={{ fontSize: 12 }}>{st.ma_cross ?? "needs 200 days of history"}</div></div>
-                <div><div className="muted">Momentum</div>
-                  <div style={{ fontWeight: 600, marginTop: 4 }}>1M {sign(st.ret_1m) ?? "n/a"} · 3M {sign(st.ret_3m) ?? "n/a"}</div>
-                  <div className="muted" style={{ fontSize: 12 }}>RSI(14) {st.rsi14 === null ? "n/a" : num(st.rsi14, 0)}{st.rsi14 !== null && st.rsi14 < 30 ? " · oversold" : st.rsi14 > 70 ? " · overbought" : ""}</div></div>
-                <div><div className="muted">Your price level</div>
-                  <div style={{ fontWeight: 600, marginTop: 4 }}>{levels.length ? levels.map((l) => `$${num(l.level, 2)}`).join(", ") : "not set"}</div>
-                  <div className="muted" style={{ fontSize: 12 }}>{levels.length ? levels.map((l) => `${pct(d.last / l.level - 1, 1, true)} vs level`).join(", ") : "add one below"}</div></div>
-              </div>
-              <Foot>History from stored daily closes ({st.days_of_history} days; a recently listed stock has too little for the 200-day average). Moving averages and RSI are simple trend indicators, not forecasts.</Foot>
-            </>
-          );
-        }}
+            )}
+            <Foot>Daily close and shares traded. The latest price is the most recent Yahoo quote, delayed up to about 15 minutes. Dashed line: your entry price, if set.</Foot>
+          </>
+        )}
       </Load>
     </Card>
   );

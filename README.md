@@ -51,7 +51,7 @@ Front-end development (optional): `cd web; npm install; npm run dev` (proxies `/
 
 ## Live prices and trends
 
-The Entry signals page uses the latest Yahoo quote (delayed up to about 15 minutes, cached for 60 seconds, refreshed every minute while open) so levels trigger on the current price, with P/E, P/B and FCF yield re-based to it. Each stock has a trend chart with 50 and 200-day averages, 52-week range, momentum and RSI, drawn from the stored daily closes. Live quotes are display-only and are not stored; if Yahoo is unreachable the page falls back to the last stored close.
+The Entry signals page uses the latest Yahoo quote (delayed up to about 15 minutes, cached for 60 seconds, refreshed every minute while open) so levels trigger on the current price, with P/E, P/B and FCF yield re-based to it. Each stock has a simple price and volume chart (1M to 3Y) drawn from stored daily data, with your entry price as a dashed line. Live quotes are display-only and are not stored; if Yahoo is unreachable the page falls back to the last stored close.
 
 ## What the dashboard checks and what can show "n/a"
 

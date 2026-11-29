@@ -208,43 +208,25 @@ def quotes():
             for r in pos.itertuples()}
 
 
-def rsi(close: pd.Series, n=14):
-    d = close.diff().dropna()
-    if len(d) < n + 1:
-        return None
-    up, down = d.clip(lower=0).rolling(n).mean().iloc[-1], (-d.clip(upper=0)).rolling(n).mean().iloc[-1]
-    return 100.0 if down == 0 else float(100 - 100 / (1 + up / down))
-
-
 @app.get("/api/trend/{ticker}")
 def trend(ticker: str, window: str = "1Y"):
+    """Daily close and volume for one stock, plus the latest (live where available) price and day change."""
     con, pos = context()
     row = pos[pos.ticker == ticker]
     if row.empty:
         raise HTTPException(404, "unknown ticker")
     sym = row.symbol.iloc[0]
-    close = metrics.price_series(con, sym, col="close")
+    df = store.query(con, "SELECT date, close, volume FROM prices WHERE symbol=? ORDER BY date", (sym,))
+    df["date"] = pd.to_datetime(df.date)
+    months = {"1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36}.get(window, 12)
+    df = df[df.date >= df.date.iloc[-1] - pd.DateOffset(months=months)]
     live = live_quotes([sym]).get(sym)
-    ma50, ma200 = close.rolling(50).mean(), close.rolling(200).mean()
-    months = {"3M": 3, "6M": 6, "1Y": 12, "3Y": 36}.get(window, 12)
-    start = close.index[-1] - pd.DateOffset(months=months)
-    df = pd.DataFrame({"close": close, "ma50": ma50, "ma200": ma200})[close.index >= start]
-    last = float(live["price"]) if live else float(close.iloc[-1])
-    y = close[close.index > close.index[-1] - pd.DateOffset(years=1)]
-    hi, lo = float(max(y.max(), last)), float(min(y.min(), last))
-    m50, m200 = num(ma50.iloc[-1]), num(ma200.iloc[-1])
-
-    def ret(m):  # return over m months to the latest price; None if history is too short
-        cut = close.index[-1] - pd.DateOffset(months=m)
-        return last / float(close[close.index <= cut].iloc[-1]) - 1 if close.index[0] <= cut else None
-
-    df.index = df.index.strftime("%Y-%m-%d")
-    return {"series": rows(df.round(4).reset_index(names="date")), "last": last, "live": live, "close_date": str(close.index[-1].date()),
-            "stats": {"high_52w": hi, "low_52w": lo, "pct_from_high": last / hi - 1, "range_pos": (last - lo) / (hi - lo) if hi > lo else None,
-                      "ma50": m50, "ma200": m200, "vs_ma50": None if m50 is None else last / m50 - 1,
-                      "vs_ma200": None if m200 is None else last / m200 - 1,
-                      "ma_cross": None if m50 is None or m200 is None else ("50-day above 200-day average (uptrend)" if m50 > m200 else "50-day below 200-day average (downtrend)"),
-                      "rsi14": rsi(close), "ret_1m": ret(1), "ret_3m": ret(3), "days_of_history": int(len(close))}}
+    last = float(live["price"]) if live else float(df.close.iloc[-1])
+    prev = (live or {}).get("prev_close") or (float(df.close.iloc[-2]) if len(df) > 1 else None)
+    df = df.assign(date=df.date.dt.strftime("%Y-%m-%d"))
+    return {"series": rows(df.round(4)), "last": last, "live": live, "close_date": df.date.iloc[-1],
+            "day_change": None if not prev else last / float(prev) - 1,
+            "period_change": float(last / df.close.iloc[0] - 1), "has_volume": bool(df.volume.notna().any())}
 
 
 # ------------------------------------------------------------------ entry signals

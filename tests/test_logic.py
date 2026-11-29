@@ -80,9 +80,9 @@ def test_risk_basics():
 
 def test_parse_yahoo_chart():
     payload = {"chart": {"result": [{"meta": {"gmtoffset": 0}, "timestamp": [1700000000, 1700086400],
-                                     "indicators": {"quote": [{"close": [10.0, None]}], "adjclose": [{"adjclose": [9.5, None]}]}}]}}
+                                     "indicators": {"quote": [{"close": [10.0, None], "volume": [500, None]}], "adjclose": [{"adjclose": [9.5, None]}]}}]}}
     df = fetch.parse_yahoo_chart(payload)
-    assert len(df) == 1 and df.close.iloc[0] == 10.0 and df.adj_close.iloc[0] == 9.5
+    assert len(df) == 1 and df.close.iloc[0] == 10.0 and df.adj_close.iloc[0] == 9.5 and df.volume.iloc[0] == 500
 
 
 FORM4 = b"""<ownershipDocument><reportingOwner><reportingOwnerId><rptOwnerName>Test Person</rptOwnerName></reportingOwnerId>

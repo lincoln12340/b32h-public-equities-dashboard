@@ -20,4 +20,4 @@
 
 **Cost.** The prototype is free: SEC EDGAR needs no key and neither does Yahoo. In production I would use Twelve Data at about $79 a month for prices and FX, keep SEC EDGAR free, and licence index data only if benchmark tracking matters.
 
-**Next.** Scheduled refresh with push alerts when an entry level is hit (levels already trigger on live, 15-minute-delayed quotes, with trend charts); Twelve Data behind the same fetch interface; an earnings view stripping mark-to-market gains using XBRL gain tags; holdings history and recorded-fixture tests.
+**Next.** Scheduled refresh with push alerts when an entry level is hit (levels already trigger on live, 15-minute-delayed quotes, with price and volume charts); Twelve Data behind the same fetch interface; an earnings view stripping mark-to-market gains using XBRL gain tags; holdings history and recorded-fixture tests.
