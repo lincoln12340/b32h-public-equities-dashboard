@@ -47,3 +47,9 @@ def load_yahoo_notes() -> dict:
     """{(ticker, metric): note} explaining why a Yahoo figure is shown."""
     df = pd.read_csv(INPUTS / "yahoo_notes.csv")
     return {(r.ticker, r.metric): r.note for r in df.itertuples()}
+
+
+def load_diff_notes() -> dict:
+    """{(ticker, metric): explanation} for differences between SEC figures and Yahoo's, investigated against the stored data."""
+    df = pd.read_csv(INPUTS / "diff_notes.csv")
+    return {(r.ticker, r.metric): r.note for r in df.itertuples()}

@@ -2,13 +2,13 @@
 
 **Design.** A small pipeline (fetch, store raw, transform, reconcile) feeds SQLite; the web app reads only from the database through a thin API. Positions, benchmarks and the 13F watchlist are CSV inputs. Raw responses are kept for traceability. Market value and weight come from a SQL view and are re-computed in Python as a tie-out. Each section shows its source and refresh time; missing data shows as "n/a", never estimated.
 
-**Data sources (pulled by code at run time).** Prices and live quotes: Yahoo's free chart endpoint (unofficial), including SPCX from its June 2026 listing. Fundamentals, filings, Form 4 and 13F: SEC EDGAR (free). Market cap uses the share count implied by net income over diluted EPS, which works across share classes. Index data needs licences, so SPY, ACWI and QQQ are used, labelled as ETF proxies.
+**Data sources (pulled by code at run time).** Prices and live quotes: Yahoo's free chart endpoint (unofficial), including SPCX from its June 2026 listing, cross-checked against Nasdaq.com's free closes. Fundamentals, filings, Form 4 and 13F: SEC EDGAR (free). Market cap uses the share count implied by net income over diluted EPS, which works across share classes. Index data needs licences, so SPY, ACWI and QQQ are used, labelled as ETF proxies.
 
-**Reconciliation.** Market value ties to the holdings table. The pulled total is 4.7% below the roughly $100m in the case sheet, within tolerance given the sheet's "illustrative" share counts.
+**Reconciliation.** Market value ties to the holdings table, and closing prices agree with the second source. The pulled total is 4.7% below the roughly $100m in the case sheet, within tolerance given the sheet's "illustrative" share counts.
 
 **Limitations.**
 - SPCX has under six months of history and no full fiscal year in XBRL, so it has no 1Y/3Y return, P/E or FCF yield. Where filings lack an input (gross margin for most names, two EV/EBITDA figures), Yahoo's figure is shown and tagged.
-- SEC figures stay primary and are compared with Yahoo's on nine metrics; differences over 10% are flagged beside the number (15 of 54 today, mostly free-cash-flow definitions).
+- SEC figures stay primary and are compared with Yahoo's (its quarterly statements where possible) on nine metrics. 10 of 54 differ by over 10% and are flagged and explained: mostly Yahoo's EBITDA including non-operating gains, and Nvidia's newer quarter.
 - 13F is long-only and lagged up to 45 days: holders are as of 30 June, the watchlist as of 30 September. One filer with impossible share counts is excluded and flagged.
 - Alphabet and Amazon earnings include gains on private stakes, and Berkshire's swing with investments, so P/E is flagged and Berkshire shows P/B. The stress test is linear.
 

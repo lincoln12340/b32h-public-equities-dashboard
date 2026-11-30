@@ -44,7 +44,7 @@ Front-end development (optional): `cd web; npm install; npm run dev` (proxies `/
 
 ## Data sources
 
-* **Prices (positions and ETF proxies):** Yahoo Finance chart endpoint, free and unofficial, no key. It can change or throttle without notice. Production: Twelve Data (about $79 a month for prices and FX).
+* **Prices (positions and ETF proxies):** Yahoo Finance chart endpoint, free and unofficial, no key. It can change or throttle without notice. Closing prices are cross-checked against Nasdaq.com's free historical-price endpoint (a second, independent source; a mismatch beyond 0.5% fails the check on the Data quality page). Production: Twelve Data (about $79 a month for prices and FX).
 * **Yahoo fallback:** Yahoo Finance via `yfinance` fills EV/EBITDA, gross margin and operating margin only where SEC filings lack the inputs. Each such cell is tagged "Yahoo" with an explanation (`inputs/yahoo_notes.csv`); SEC figures stay primary: revenue, EBITDA, margins, free cash flow, P/E, P/B, market cap and EV/EBITDA are compared with Yahoo's, and differences beyond 10% (2 points for margins) are flagged on the Fundamentals and Data quality pages.
 * **Fundamentals, filings, Form 4, 13F:** SEC EDGAR (free): submissions API, XBRL company facts, Form 4 XML, 13F bulk data sets and 13F-HR information tables.
 * **Benchmarks:** index data needs licences, so labelled ETF proxies are used: SPY (S&P 500), ACWI (MSCI ACWI), QQQ (Nasdaq 100).
@@ -60,6 +60,14 @@ The Data quality page shows reconciliation checks (total market value from the S
 ## Known limitations
 
 See `note.md`. In short: unofficial price source, 13F lag and coverage, simplified EV and share-count methods, linear stress test, short history for recently listed names.
+
+## What I would build next
+
+**A management-delivery tracker.** From 8-K earnings releases and 10-K/10-Q commentary, extract the dated commitments management makes (launches, capacity or cost targets, guidance), storing each with the exact quote, filing link, date made and date promised. Later filings then mark each as met on time, met late (with days of slippage), missed or quietly dropped. Per company this gives a hit rate, on-time rate, average slip and how often targets are reworded or dropped, comparable across the seven names and over time, as a measure of management efficiency.
+
+A language model would act only as a parser: every item is tied to a quoted passage, a person reviews it, and accuracy is checked on a labelled sample. Vague wording, sandbagged targets and selection mean it is a signal, not a verdict.
+
+**Also next:** scheduled alerts when an entry level is hit.
 
 ## Hosted demo (Azure App Service)
 

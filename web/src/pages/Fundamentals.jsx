@@ -11,7 +11,7 @@ const fmtVal = (m, v, kind) => (kind === "pp" ? pct(v) : m === "pe" || m === "pb
 
 // Marks a cell when Yahoo disagrees with the SEC-based figure behind it (SEC stays the primary source)
 const W = (render, ...metrics) => (r) => {
-  const hits = r.diffs.filter((d) => metrics.includes(d.metric) && d.flagged && !r.yahoo.includes(d.metric));
+  const hits = r.diffs.filter((d) => metrics.includes(d.metric) && d.preferred && d.flagged && !r.yahoo.includes(d.metric));
   return hits.length === 0 ? render(r) : (
     <span title={hits.map((d) => `Yahoo shows ${fmtVal(d.metric, d.yahoo_value, d.kind)} for ${LABEL[d.metric]} (SEC-based: ${fmtVal(d.metric, d.sec_value, d.kind)})`).join("; ")}>
       {render(r)} <Pill kind="neg">≠ Yahoo</Pill>
@@ -47,15 +47,19 @@ export default function Fundamentals() {
               />
               <Foot>Revenue growth is the latest year-to-date against the same period a year earlier. Margins, FCF yield, P/E and EV/EBITDA use trailing twelve months. Market cap is price times the share count implied by net income over diluted EPS, which handles several share classes. EV is market cap plus reported debt less cash and short-term investments (leases excluded). FCF is operating cash flow less capex. n/a means the filings do not give the inputs; nothing is estimated, and recently listed companies have no full fiscal year yet, so their P/E and FCF yield are not shown (EV/EBITDA may come from Yahoo, see below). {d.freshness}</Foot>
             </Card>
-            <Card title="SEC filings versus Yahoo" sub="SEC-based figures are primary. Each is compared with Yahoo's and flagged if it differs by more than 10% (more than 2 points for margins).">
+            <Card title="SEC filings versus Yahoo" sub="SEC-based figures are primary. Each is compared with Yahoo's and flagged if it differs by more than 10% (more than 2 points for margins). Where possible the comparison uses Yahoo's own quarterly statements for the same four quarters.">
               {(() => {
-                const all = d.rows.flatMap((r) => r.diffs.map((x) => ({ ...x, ticker: r.ticker })));
-                const flagged = all.filter((x) => x.flagged).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+                const all = d.rows.flatMap((r) => r.diffs.map((x) => ({ ...x, ticker: r.ticker, note: r.diff_notes[x.metric] })));
+                const main = all.filter((x) => x.preferred);
+                const flagged = main.filter((x) => x.flagged).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+                // Yahoo's headline summary field disagrees with SEC while Yahoo's own statements agree with SEC
+                const headline = all.filter((x) => !x.preferred && x.flagged && main.some((m) => m.ticker === x.ticker && m.metric === x.metric && !m.flagged));
+                const period = (x) => (x.sec_period === x.yahoo_period || !x.yahoo_period ? x.sec_period : `${x.sec_period} / ${x.yahoo_period}`);
                 return (
                   <>
                     <div className={`callout ${flagged.length ? "" : "ok"}`} style={{ marginBottom: 12 }}>
-                      <b>{flagged.length} of {all.length}</b>
-                      <span>comparisons differ beyond tolerance. Differences can be timing (Yahoo may include a newer quarter), definitions (for example free cash flow or EBITDA construction) or a data error on either side; the SEC figure is the one used throughout.</span>
+                      <b>{flagged.length} of {main.length}</b>
+                      <span>comparisons differ beyond tolerance. Each has an explanation below, found by checking the stored data; the SEC figure is the one used throughout.</span>
                     </div>
                     {flagged.length > 0 && (
                       <Table
@@ -65,11 +69,19 @@ export default function Fundamentals() {
                           { label: "SEC filings", right: true, render: (x) => fmtVal(x.metric, x.sec_value, x.kind) },
                           { label: "Yahoo", right: true, render: (x) => fmtVal(x.metric, x.yahoo_value, x.kind) },
                           { label: "Difference", right: true, render: (x) => <span className="neg">{x.kind === "pp" ? `${(x.diff * 100).toFixed(1)} pts` : pct(x.diff, 0, true)}</span> },
+                          { label: "Period (SEC / Yahoo)", render: (x) => <span className="muted">{period(x)}</span> },
+                          { label: "Why", render: (x) => <span style={{ whiteSpace: "normal", display: "inline-block", minWidth: 320 }}>{x.note || <span className="muted">Not yet explained</span>}</span> },
                         ]}
                         rows={flagged}
                       />
                     )}
-                    <Foot>Compared where both sources have a figure: revenue, EBITDA, operating and net margin, free cash flow, P/E, P/B, market cap and EV/EBITDA. Figures filled in from Yahoo (tagged above) are not compared with themselves.</Foot>
+                    {headline.length > 0 && (
+                      <div className="callout info" style={{ marginTop: 14 }}>
+                        <b>Yahoo's summary fields</b>
+                        <span>Yahoo's one-line summary figures for {[...new Set(headline.map((x) => LABEL[x.metric]))].join(", ")} disagree with the SEC figures for {[...new Set(headline.map((x) => x.ticker))].join(", ")}, but Yahoo's own quarterly statements for the same four quarters agree with SEC, so those are not flagged above. The summary fields are the unreliable side.</span>
+                      </div>
+                    )}
+                    <Foot>Compared where both sources have a figure: revenue, EBITDA, operating and net margin, free cash flow, P/E, P/B, market cap and EV/EBITDA. Figures filled in from Yahoo (tagged above) are not compared with themselves. The Period column shows each side's latest quarter when they differ.</Foot>
                   </>
                 );
               })()}

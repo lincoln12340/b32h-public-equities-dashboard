@@ -1,0 +1,11 @@
+ticker,metric,note
+GOOGL,ebitda_ttm,"Yahoo builds EBITDA from pre-tax income, so it includes non-operating gains (here mainly mark-to-market gains on private stakes). Ours is operating income plus depreciation, which excludes them: the cleaner measure of operating earnings."
+UBER,ebitda_ttm,"Same construction difference: Yahoo's EBITDA includes non-operating items, which were net losses over the last four quarters, so its figure is lower."
+NVDA,ebitda_ttm,"Same construction difference: Yahoo's EBITDA includes non-operating income (mainly investment gains)."
+NVDA,pe,"Timing: Yahoo's headline reflects the quarter ended late October 2026, while the latest SEC 10-Q in our data is for the quarter ended July 2026. Expected to converge once the October 10-Q is in the data and it is refreshed."
+NVDA,pb,"Timing: Yahoo's headline reflects the quarter ended late October 2026, while the latest SEC 10-Q in our data is for the quarter ended July 2026. Expected to converge once the October 10-Q is in the data and it is refreshed."
+NVDA,ev_ebitda,"Timing and construction: Yahoo uses the quarter ended late October 2026 and an EBITDA that includes non-operating income; ours uses the July 2026 10-Q and operating income plus depreciation."
+META,ev_ebitda,"Yahoo's headline EBITDA does not match Yahoo's own quarterly statements (those agree with ours within a few percent), and its enterprise-value definition may differ. Not an issue in the SEC figures."
+AMZN,fcf_ttm,"Not fully explained: Yahoo's cash-flow statement shows a smaller cash outflow than operating cash flow less purchases of productive assets in the filings. Probably a different capital-spending definition; cause not confirmed."
+SPCX,op_margin,"Different periods: ours is year-to-date 2026 (the SEC data has no full fiscal year yet); Yahoo's covers the last four quarters, which include 2025 quarters outside our period."
+SPCX,net_margin,"Different periods: ours is year-to-date 2026 (the SEC data has no full fiscal year yet); Yahoo's covers the last four quarters, which include 2025 quarters outside our period."

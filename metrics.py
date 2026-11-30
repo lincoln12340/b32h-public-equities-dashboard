@@ -211,22 +211,42 @@ YAHOO_NOTE = "Yahoo Finance (SEC filings lack the inputs)"
 
 
 TOL_REL, TOL_PP = 0.10, 0.02  # flag if a level differs by more than 10%, or a margin by more than 2 percentage points
-COMPARE = {  # our metric: (key in Yahoo data, how to compare)
+PRICE_TOL = 0.005              # closing prices from two sources should agree within 0.5%
+COMPARE = {  # our metric: (key in Yahoo's headline fields, how to compare)
     "revenue_ttm": ("revenue", "rel"), "ebitda_ttm": ("ebitda", "rel"), "op_margin": ("op_margin", "pp"), "net_margin": ("net_margin", "pp"),
     "fcf_ttm": ("fcf", "rel"), "pe": ("pe", "rel"), "pb": ("pb", "rel"), "market_cap": ("market_cap", "rel"), "ev_ebitda": ("ev_ebitda", "rel"),
 }
+COMPARE_STMT = {  # same metrics where Yahoo's own quarterly statements (latest four quarters) can be used: the like-for-like check
+    "revenue_ttm": ("stmt_revenue", "rel"), "ebitda_ttm": ("stmt_ebitda", "rel"), "op_margin": ("stmt_op_margin", "pp"), "fcf_ttm": ("stmt_fcf", "rel"),
+}
+
+
+def _compare_one(metric, basis, a, b, kind, sec_period, yahoo_period):
+    diff = a - b if kind == "pp" else a / b - 1
+    return {"metric": metric, "basis": basis, "sec_value": float(a), "yahoo_value": float(b), "diff": float(diff), "kind": kind,
+            "flagged": int(abs(diff) > (TOL_PP if kind == "pp" else TOL_REL)), "sec_period": sec_period, "yahoo_period": yahoo_period}
 
 
 def compare_with_yahoo(f: dict, y: dict) -> list:
-    """SEC-based figures stay primary. Compare each with Yahoo's and flag differences beyond the tolerance."""
+    """SEC-based figures stay primary. Compare each with Yahoo's and flag differences beyond the tolerance.
+
+    Where Yahoo's quarterly statements are available they are the preferred basis (same four quarters as the SEC figure);
+    Yahoo's headline summary field is also recorded, since it sometimes disagrees with Yahoo's own statements.
+    """
     rows = []
     for metric, (key, kind) in COMPARE.items():
-        a, b = f.get(metric), y.get(key)
-        if a is None or b in (None, 0):
+        a = f.get(metric)
+        if a is None:
             continue
-        diff = a - b if kind == "pp" else a / b - 1
-        rows.append({"metric": metric, "sec_value": float(a), "yahoo_value": float(b), "diff": float(diff), "kind": kind,
-                     "flagged": int(abs(diff) > (TOL_PP if kind == "pp" else TOL_REL))})
+        got = []
+        stmt = COMPARE_STMT.get(metric)
+        if stmt and y.get(stmt[0]) not in (None, 0):
+            got.append(_compare_one(metric, "statements", a, y[stmt[0]], stmt[1], f.get("period_end"), y.get("stmt_period")))
+        if y.get(key) not in (None, 0):
+            got.append(_compare_one(metric, "headline", a, y[key], kind, f.get("period_end"), y.get("yahoo_period")))
+        for i, r in enumerate(got):
+            r["preferred"] = int(i == 0)
+        rows += got
     return rows
 
 
@@ -299,13 +319,21 @@ def reconcile(con) -> pd.DataFrame:
     dates = priced.price_date.nunique()
     add("All positions priced on the same date", dates == 1, f"{dates} distinct price date(s)")
 
-    d = store.query(con, "SELECT * FROM source_diffs")
+    d = store.query(con, "SELECT * FROM yahoo_checks WHERE preferred=1")
     if len(d):
         off = d[d.flagged == 1]
         add("SEC-based figures agree with Yahoo (revenue, EBITDA, margins, P/E, P/B, FCF, market cap, EV/EBITDA)", True if off.empty else None,
             f"{len(d)} comparisons, {len(off)} differ beyond tolerance (10%, or 2 points for margins): "
             + ("none" if off.empty else ", ".join(f"{r.ticker} {r.metric}" for r in off.itertuples()))[:400] + ". SEC filings remain the primary source.")
-    for area in ("prices", "fundamentals", "filings", "form4", "thirteenf"):
+    pc = store.query(con, "SELECT * FROM price_checks")
+    if pc.empty:
+        add("Closing prices agree with a second source (Nasdaq.com)", None, "second source unavailable: prices rest on Yahoo alone")
+    else:
+        bad = pc[pc["diff"].abs() > PRICE_TOL]
+        add("Closing prices agree with a second source (Nasdaq.com)", True if bad.empty else False,
+            f"{len(pc)} closes compared across {pc.symbol.nunique()} symbols, largest gap {pc['diff'].abs().max():.3%} (tolerance {PRICE_TOL:.1%})"
+            + ("" if bad.empty else "; off: " + ", ".join(f"{r.symbol} {r.date}" for r in bad.head(8).itertuples())))
+    for area in ("prices", "prices_check", "fundamentals", "filings", "form4", "thirteenf"):
         bad = store.query(con, "SELECT item, note FROM refresh_log WHERE area=? AND status!='ok'", (area,))
         add(f"Source gaps: {area}", True if bad.empty else None, "none" if bad.empty else "; ".join(f"{r.item}: {r.note}" for r in bad.itertuples())[:300])
     df = pd.DataFrame(checks, columns=["check_name", "status", "detail"])

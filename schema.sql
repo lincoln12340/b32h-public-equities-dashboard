@@ -64,7 +64,13 @@ WITH pos AS (
 )
 SELECT *, market_value / (SELECT SUM(market_value) FROM pos) AS weight FROM pos;
 
-CREATE TABLE IF NOT EXISTS source_diffs (
-    ticker TEXT NOT NULL, metric TEXT NOT NULL, sec_value REAL, yahoo_value REAL,
-    diff REAL, kind TEXT, flagged INTEGER, PRIMARY KEY (ticker, metric)
+-- SEC-based figure versus Yahoo, per metric. basis: 'statements' (Yahoo's own quarterly statements, same four quarters)
+-- or 'headline' (Yahoo's summary field). preferred=1 marks the comparison that drives flags on the dashboard.
+CREATE TABLE IF NOT EXISTS yahoo_checks (
+    ticker TEXT NOT NULL, metric TEXT NOT NULL, basis TEXT NOT NULL, preferred INTEGER, sec_value REAL, yahoo_value REAL,
+    diff REAL, kind TEXT, flagged INTEGER, sec_period TEXT, yahoo_period TEXT, PRIMARY KEY (ticker, metric, basis)
+);
+-- Closing prices from a second, independent source (Nasdaq.com) against the stored Yahoo closes.
+CREATE TABLE IF NOT EXISTS price_checks (
+    symbol TEXT NOT NULL, date TEXT NOT NULL, yahoo_close REAL, nasdaq_close REAL, diff REAL, PRIMARY KEY (symbol, date)
 );

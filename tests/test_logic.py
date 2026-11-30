@@ -146,3 +146,38 @@ def test_compare_with_yahoo_flags_only_big_differences():
     assert not got["net_margin"]["flagged"]              # 1 point apart
     assert got["pe"]["flagged"] and got["pe"]["diff"] == pytest.approx(20 / 30 - 1)
     assert "ev_ebitda" not in got                        # no SEC figure: nothing to compare
+
+
+def test_statements_are_the_preferred_basis_and_headline_is_still_recorded():
+    sec = {"fcf_ttm": 100.0, "period_end": "2026-09-30"}
+    yh = {"fcf": 40.0, "stmt_fcf": 98.0, "stmt_period": "2026-09-30", "yahoo_period": "2026-09-30"}
+    rows = {r["basis"]: r for r in metrics.compare_with_yahoo(sec, yh)}
+    assert rows["statements"]["preferred"] == 1 and not rows["statements"]["flagged"]   # agrees with Yahoo's own statements
+    assert rows["headline"]["preferred"] == 0 and rows["headline"]["flagged"]            # Yahoo's summary field is the odd one out
+
+
+def test_period_mismatch_is_recorded():
+    sec = {"pe": 19.0, "period_end": "2026-07-26"}
+    r = metrics.compare_with_yahoo(sec, {"pe": 16.0, "yahoo_period": "2026-10-25"})[0]
+    assert r["flagged"] and r["sec_period"] == "2026-07-26" and r["yahoo_period"] == "2026-10-25"
+
+
+def test_parse_nasdaq_history():
+    import fetch
+    payload = {"data": {"tradesTable": {"rows": [{"date": "11/25/2026", "close": "$870,150.00"}, {"date": "11/24/2026", "close": "149.30"}]}}}
+    assert fetch.parse_nasdaq(payload) == {"2026-11-25": 870150.0, "2026-11-24": 149.30}
+    assert fetch.parse_nasdaq({"data": None}) == {}
+
+
+def test_price_cross_check_pass_fail_and_unavailable(tmp_path):
+    con = store.connect(tmp_path / "p.db")
+    h = config.load_holdings()
+    store.replace_table(con, "holdings", h)
+    store.replace_table(con, "prices", pd.DataFrame([{"symbol": s, "date": "2026-01-02", "close": 10.0, "adj_close": 10.0} for s in h.symbol]))
+    name = "Closing prices agree with a second source (Nasdaq.com)"
+    assert metrics.reconcile(con).set_index("check_name").status[name] == "WARN"          # no second source data
+    good = pd.DataFrame([{"symbol": "AMZN", "date": "2026-01-02", "yahoo_close": 10.0, "nasdaq_close": 10.01, "diff": 0.001}])
+    store.replace_table(con, "price_checks", good)
+    assert metrics.reconcile(con).set_index("check_name").status[name] == "PASS"
+    store.replace_table(con, "price_checks", good.assign(diff=0.02))
+    assert metrics.reconcile(con).set_index("check_name").status[name] == "FAIL"

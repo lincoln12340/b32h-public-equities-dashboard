@@ -16,6 +16,22 @@ import thirteenf
 FUND_SOURCE = "SEC EDGAR XBRL company facts + Yahoo price"
 
 
+def check_prices(con, holdings, bench):
+    """Compare stored Yahoo closes with Nasdaq.com closes on the dates both have. A failure is logged as a gap, not hidden."""
+    items = [(r.symbol, r.ticker, "stocks") for r in holdings.itertuples()] + [(r.symbol, r.symbol, "etf") for r in bench.itertuples()]
+    rows = []
+    for ysym, nsym, cls in items:
+        try:
+            nas = fetch.nasdaq_closes(con, nsym, cls)
+            yh = store.query(con, "SELECT date, close FROM prices WHERE symbol=?", (ysym,)).set_index("date").close
+            both = [d for d in nas if d in yh.index]
+            rows += [{"symbol": ysym, "date": d, "yahoo_close": float(yh[d]), "nasdaq_close": nas[d], "diff": nas[d] / float(yh[d]) - 1} for d in both]
+            store.log_refresh(con, "prices_check", ysym, "Nasdaq.com historical prices (free)", "ok" if both else "gap", f"{len(both)} dates compared")
+        except Exception as exc:
+            store.log_refresh(con, "prices_check", ysym, "Nasdaq.com historical prices (free)", "gap", str(exc)[:150])
+    store.replace_table(con, "price_checks", pd.DataFrame(rows))
+
+
 def run(skip_13f=False, skip_filings=False, log=print):
     con = store.connect()
     holdings = config.load_holdings()
@@ -33,6 +49,9 @@ def run(skip_13f=False, skip_filings=False, log=print):
     for s, e in errs.items():
         if e:
             log(f"   GAP: no price data for {s}: {e[:100]}")
+
+    log("2b/5 Cross-checking closing prices against a second source (Nasdaq.com)")
+    check_prices(con, holdings, bench)
 
     log("3/5 Fetching SEC fundamentals (XBRL company facts)")
     prices = store.query(con, "SELECT symbol, close FROM v_latest_price").set_index("symbol").close
@@ -60,7 +79,7 @@ def run(skip_13f=False, skip_filings=False, log=print):
             store.log_refresh(con, "fundamentals", r.ticker, FUND_SOURCE, "gap", str(exc)[:200])
             log(f"   GAP: fundamentals for {r.ticker}: {exc}")
     store.replace_table(con, "fundamentals", pd.concat(frames) if frames else pd.DataFrame())
-    store.replace_table(con, "source_diffs", pd.DataFrame(diff_rows))
+    store.replace_table(con, "yahoo_checks", pd.DataFrame(diff_rows))
 
     if not skip_filings:
         log("4/5 Fetching filings and Form 4 insider transactions")
